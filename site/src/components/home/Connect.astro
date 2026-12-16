@@ -1,21 +1,9 @@
 ---
-// How an agent connects: a row of the commands it uses, three short ways in, and the commands for Claude Code.
-const band = [
-  "dayhand",
-  "dayhand show 12",
-  "dayhand ui",
-  "dayhand log --by agent",
-  "/mcp",
-  "--json",
-  "dayhand key create",
-  "dayhand pair",
-  "dayhand server start",
-];
+// How an agent connects: three short ways in, and the commands for Claude Code.
 ---
 
 <section id="connect" class="connect" aria-labelledby="connect-title">
   <h2 id="connect-title">Connect the agent you already use</h2>
-  <ul class="band" role="list" aria-hidden="true">{band.map((command) => <li>{command}</li>)}</ul>
   <ul class="columns" role="list">
     <li>
       The server speaks MCP at <code>/mcp</code>. Any MCP client connects with the address and an

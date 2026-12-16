@@ -48,6 +48,7 @@
   --solid: light-dark(var(--espresso), var(--cream));
   --on-solid: light-dark(var(--cream), var(--espresso));
   --border: color-mix(in oklch, var(--text) 14%, transparent);
+  --field-border: color-mix(in oklch, var(--text) 55%, transparent);
   --code-bg: light-dark(var(--espresso), oklch(13% 0.012 50));
   --code-text: var(--cream);
   --code-muted: oklch(80% 0.035 75);
@@ -394,7 +395,7 @@ pre.code {
 .docs-search input {
   min-block-size: 2.75rem;
   padding-inline: 0.7rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-inner);
   background: var(--surface-raised);
   color: var(--text);

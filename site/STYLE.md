@@ -105,9 +105,9 @@ picture by eye for anything that is not demo data, and look at the page in both 
 
 Big type, a lot of air, and the product in front. The sections, in order: the first screen (a centred
 heading with the wheel icon inside it, the two buttons and the install command on one line), the real Mac app
-on a backdrop, the ways an agent reaches the plan, one sentence set large, a card on a backdrop saying
-that agents work on the same plan, one day of agent work as tiles with cropped screenshots, connecting an agent
-under a row of the commands it uses, the screens and platforms, "free" as one large word, where the plan lives (three cards, the
+on a backdrop, the ways an agent reaches the plan, one sentence set large, a heading and a line saying
+that agents work on the same plan, one day of agent work as tiles with cropped screenshots, connecting an agent,
+the screens and platforms, "free" as one large word, where the plan lives (three cards, the
 Dayhand Cloud waitlist in the middle one), the quick start as four numbered cards, Download, open source, the
 questions beside their heading, and a closing backdrop across the page above the footer.
 

@@ -37,6 +37,10 @@ It opens full screen with five views: **Today**, the **Board** (to do, in progre
 in full below) the **Trash** and **Agents**. `Enter` opens a task with its history, which names who made each change:
 `app`, `cli` or `agent: <name>`, so an agent's edits stand out; details also show, when set, who claimed the work, the acceptance criteria, plan, proof and what it waits on or is blocked by.
 
+The agenda on Today, **To plan**, the week that starts today, the keys `z` and `M` and the refresh rules
+below (60 seconds by default, doubling up to 300, and when projects reload) are available in a later release
+of the command line. 0.15.1, the version on npm and Homebrew, does not have them and refreshes every 12 seconds.
+
 **Today** is an agenda, like Today in the Mac app:
 
 - a strip of the next days (as many as fit, up to 14), today in reverse and a dot for each open task, up

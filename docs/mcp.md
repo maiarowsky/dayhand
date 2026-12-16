@@ -290,6 +290,9 @@ pending request, and `pendingApprovals` in all), `completedToday` (each with `pr
 and `oldestOpen`, the open task created longest ago with `ageDays`
 ([schema](schemas/plan-health.schema.json)). Proposals and archived tasks are not counted as open.
 
+The server that comes with dayhand 0.15.1 does not have `owesProof`, and its `withoutProof` counts every
+task completed today without proof.
+
 ### Agent brief (`agent_brief`)
 
 `agent_brief` (also `GET /api/v1/brief`, `dayhand prime --json`) is what an agent reads first in a

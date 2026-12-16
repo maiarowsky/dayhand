@@ -104,16 +104,6 @@
   .split { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 }
 
-/* Agents: a card on a backdrop. */
-.panel { padding: clamp(0.75rem, 5vw, 4.5rem); }
-.panel-card {
-  display: grid;
-  gap: var(--space-m);
-  padding: clamp(1.25rem, 4vw, 3rem);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
-}
-
 /* Bento tiles: a title, a line, and the screen that shows it. */
 .bento {
   display: grid;
@@ -155,17 +145,7 @@
 .rules { display: grid; justify-items: center; gap: var(--space-s); }
 .rules .notice { inline-size: min(100%, 22rem); }
 
-/* Connect: a row of the commands an agent uses, then three ways in and the commands for Claude Code. */
-.band {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  padding: 0;
-  list-style: none;
-  font-family: var(--font-mono);
-  font-size: var(--step--1);
-}
-.band li { padding: 0.35em 0.9em; border-radius: var(--pill); background: var(--surface); }
+/* Connect: three ways in and the commands for Claude Code. */
 .columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
@@ -268,7 +248,7 @@
   flex: 1 1 12rem;
   min-block-size: 3rem;
   padding-inline: 1rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-inner);
   background: var(--surface-raised);
   color: var(--text);
