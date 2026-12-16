@@ -47,7 +47,7 @@ come back to today. A task added while another day is shown is due on that day.
 The magnifier in the header searches every task: type words from a title or note (case and accents do not
 matter) and tap a result to open it. Open tasks come first by day, then tasks without a day, then done ones.
 With large text, search and Settings are in the **⋮** menu of the header; when the tab names at the bottom do
-not fit, the tabs show only their icons.
+not fit, the tabs show only their icons. Available in the next Android release; 0.15.0 does not have it.
 
 Rows have no buttons: the box ticks a task off, a tap on the title opens it, and a title takes at most two
 lines. To move overdue or today's tasks, long-press one: the round button at the bottom opens **To today**,
@@ -70,7 +70,7 @@ the agents page.
 ### Quick add
 
 The button at the bottom opens one title field; the line under the empty field gives a few date phrases
-to write at the end. A date phrase at the end sets the day and time:
+to write at the end (available in the next Android release). A date phrase at the end sets the day and time:
 "Call the accountant fri 2pm" is "Call the accountant" on the coming Friday at 14:00. Without a
 phrase, the task is for today, or for the day shown on Today. A grey line under the field says what
 will happen; **Keep in title** keeps the words as text. **More options** adds a day, a time and a note.
@@ -90,6 +90,7 @@ The bar at the bottom switches between Today, the calendar, the board and Projec
 - **Week** shows today and the six days after it on an hour grid, **Day** one day. Swipe or use the
   arrows to turn seven days at a time; **Today** comes back. Narrower than 600 dp (a phone held upright)
   the calendar opens on **Day** at today; Day has a row of the same seven dates to pick from.
+  Starting the week today is available in the next Android release; 0.15.0 shows Monday to Sunday.
 - Tasks with a time are blocks at their hour; tasks without a time sit in a band above the hours.
   On a phone held upright the week shows them as bars without titles; tap a day for its titles, or
   long-press a day for a list with **Move** on each task.
@@ -261,6 +262,9 @@ the format below, which a program of yours writes from the stores' reports (Dayh
 stores itself). Release builds read it over HTTPS only; for a file on your computer, `tailscale serve`
 gives an HTTPS address inside your tailnet ([Phone and computer](deploy.md#phone-and-computer-tailscale)).
 On Android 12 and later the widget's settings change the address.
+
+Total and Last day, as described here, are available in the next Android release; 0.15.0 shows the columns
+App, iOS, Android and Total.
 
 The widget is a table with the columns App, Total and Last day: a row per app with its total installs
 (`total`) and its installs on the latest published day (`value`), each added up over both stores. The two

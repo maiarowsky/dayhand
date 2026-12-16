@@ -218,7 +218,8 @@ export; the signing key can be new.
 Into a new local server the same way: the first `dayhand server start --issuer <old issuer>` (with a
 new `DAYHAND_SERVER_CONFIG_DIR`, or no `local/` folder in it yet), import the zip with
 `<folder>/local/convex.env` while it runs, then stop it and start it again (that makes the new CLI
-key). The issuer is the part before `|owner` in the `userId` of any exported task.
+key). The issuer is the part before `|owner` in the `userId` of any exported task. `--issuer` for
+`dayhand server start` is available in the next release of the command line; 0.15.1 does not have it.
 
 ### On this computer, without an account
 
