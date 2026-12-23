@@ -24,7 +24,7 @@ export type Run = { code: number; stdout: string; stderr: string };
  */
 export const TEST_HOME = mkdtempSync(join(process.env.DAYHAND_TEST_TMPDIR ?? tmpdir(), "dayhand-home-"));
 afterAll(() => rmSync(TEST_HOME, { recursive: true, force: true }));
-const isolated = (dir = TEST_HOME) => ({
+export const isolated = (dir = TEST_HOME) => ({
   DAYHAND_CONFIG_DIR: join(dir, "config"),
   DAYHAND_CACHE_DIR: join(dir, "cache"),
   DAYHAND_CREDENTIAL_STORE: "file",

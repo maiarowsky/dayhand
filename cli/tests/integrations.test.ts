@@ -1,13 +1,15 @@
 // dayhand key, dayhand webhook and dayhand import against the local backend (REST /api/v1):
 // each --json output follows its schema, changes that break something ask for
-// --yes, --dry-run holds changes (import asks the server instead), and an export
-// imported into an empty account gives the same plan.
+// --yes, --dry-run holds changes (import asks the server instead), revoking a key
+// says what else it turned off or changed, and an export imported into an empty
+// account gives the same plan.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parseExpiry } from "../src/registry/integrations.js";
-import { dayhand, dayhandJson, jsonError, newUser, schemaValidator } from "./helpers.js";
+import { admin, createKey, dayhand, dayhandJson, jsonError, newUser, schemaValidator } from "./helpers.js";
+import { dayhandOnTerminal } from "./terminal.js";
 
 const validate = schemaValidator();
 const DAY = 24 * 60 * 60 * 1000;
@@ -61,6 +63,96 @@ describe("dayhand key", () => {
 
     const badExpiry = await dayhand(key, ["key", "create", "y", "--expires", "soon", "--json"]);
     expect(badExpiry.code).toBe(2);
+  });
+});
+
+describe("dayhand key revoke", () => {
+  test("lists the webhooks it turned off, older ones with the command that removes them, and the calendar change", async () => {
+    const { key, userId } = await newUser();
+    // Added without a key, like the webhooks from before their key was recorded.
+    const older = (await admin("action", "webhooks:create", { userId, actor: "app", url: "https://hooks.example.invalid/older" })).webhook;
+    const lost = async (name: string) => {
+      const created = await createKey(userId, name);
+      const { webhook } = await dayhandJson(created.key, ["webhook", "add", `https://hooks.example.invalid/${name}`, "-e", "task.created"]);
+      return { ...created, webhook };
+    };
+    const old = (await dayhandJson(key, ["calendar", "on"])).feed.url as string;
+
+    const laptop = await lost("laptop");
+    const run = await dayhand(key, ["key", "revoke", laptop.id, "--yes"]);
+    expect(run).toMatchObject({ code: 0, stderr: "" });
+    const lines = run.stdout.split("\n");
+    expect(lines[0]).toBe(`Revoked ${laptop.id}; it and the keys it created stop working now`);
+    expect(run.stdout).toContain("Turned off 1 webhook it added (dayhand webhook enable <webhookId> turns one back on):");
+    expect(run.stdout).toMatch(new RegExp(`^  ${laptop.webhook.id}  https://hooks.example.invalid/laptop  OFF: API key .*\\(laptop\\) was revoked$`, "m"));
+    expect(run.stdout).toContain("1 older webhook has no recorded key");
+    expect(lines).toContain(`  ${older.id}  https://hooks.example.invalid/older  on`);
+    expect(lines).toContain(`      dayhand webhook rm ${older.id}`);
+    expect(run.stdout).toContain("The calendar address changed");
+    expect(run.stdout).toContain("dayhand calendar");
+    expect((await fetch(old)).status).toBe(404);
+
+    const desktop = await lost("desktop");
+    const revoked = await dayhandJson(key, ["key", "revoke", desktop.id, "--yes"]);
+    expect(validate("api-key-revoke.schema.json", revoked)).toEqual([]);
+    expect(revoked).toMatchObject({
+      id: desktop.id,
+      webhooksTurnedOff: [{ id: desktop.webhook.id, enabled: false }],
+      webhooksWithoutKey: [{ id: older.id, enabled: true }],
+      calendarAddressChanged: true,
+    });
+    expect((await dayhandJson(key, ["webhook", "list"])).webhooks).toHaveLength(3);
+  });
+
+  test("on a terminal it asks whether to change the calendar address too: no keeps it, yes changes it", async () => {
+    const { key, userId } = await newUser();
+    const { feed } = await dayhandJson(key, ["calendar", "on"]);
+    const revoke = async (answers: string[]) => {
+      const { id, key: lost } = await createKey(userId, "laptop");
+      return { lost, ...(await dayhandOnTerminal(key, ["key", "revoke", id], answers)) };
+    };
+
+    const cancelled = await revoke(["n"]);
+    expect(cancelled).toMatchObject({ code: 2, asked: [expect.stringContaining("Revoke this key?")] });
+    expect((await dayhand(cancelled.lost, ["today"])).code).toBe(0);
+
+    const kept = await revoke(["y", "n"]);
+    expect(kept.code, kept.stderr).toBe(0);
+    expect(kept.asked).toEqual([expect.stringContaining("Revoke this key?"), expect.stringContaining("Change your calendar address too?")]);
+    expect(kept.stdout).toContain("The calendar address stays the same");
+    expect((await dayhand(kept.lost, ["today"])).code).toBe(3);
+    expect((await dayhandJson(key, ["calendar"])).feed).toEqual(feed);
+
+    const changed = await revoke(["y", "y"]);
+    expect(changed.code, changed.stderr).toBe(0);
+    expect(changed.stdout).toContain("The calendar address changed");
+    expect((await fetch(feed.url)).status).toBe(404);
+  });
+
+  test("it does not ask about the address when the feed is off or the key could not read it", async () => {
+    const { key, userId } = await newUser();
+    const full = await createKey(userId, "laptop");
+    const reader = await dayhandJson(key, ["key", "create", "n8n"]);
+    const off = await dayhandOnTerminal(key, ["key", "revoke", full.id], ["y"]);
+    expect(off).toMatchObject({ code: 0, asked: [expect.stringContaining("Revoke this key?")] });
+    const { feed } = await dayhandJson(key, ["calendar", "on"]);
+    const read = await dayhandOnTerminal(key, ["key", "revoke", reader.id], ["y"]);
+    expect(read).toMatchObject({ code: 0, asked: [expect.stringContaining("Revoke this key?")] });
+    for (const run of [off, read]) expect(run.stdout).not.toContain("calendar address");
+    expect((await dayhandJson(key, ["calendar"])).feed).toEqual(feed);
+  });
+
+  test("a server from before 0.15.0: the request it knows, no second question, and a warning about what it leaves", async () => {
+    const calls: string[] = [];
+    const old = (async (url: string, init: RequestInit) => {
+      calls.push(`${init.method} ${new URL(url).pathname}${new URL(url).search}`);
+      const { method, id } = init.body ? JSON.parse(String(init.body)) : {};
+      return Response.json(method === "initialize" ? { jsonrpc: "2.0", id, result: { serverInfo: { name: "dayhand", version: "0.14.1" } } } : { id: "k1", revokedAt: 1 });
+    }) as typeof fetch;
+    const run = await dayhandOnTerminal("sample", ["key", "revoke", "k1"], ["y"], old);
+    expect(run).toMatchObject({ code: 0, asked: [expect.stringContaining("Revoke this key?")] });
+    expect(calls.filter((call) => !call.endsWith("/mcp"))).toEqual(["DELETE /api/v1/keys/k1"]);
+    expect(run.stderr).toMatch(/warning: .*0\.15\.0.*dayhand webhook list.*dayhand calendar rotate/);
   });
 });
 

@@ -172,13 +172,13 @@ be added, never removed or retyped within a major version. `--fields ref,title,d
 | `dayhand key` | API keys for integrations: list, create with a scope and an expiry, revoke (same as dayhand key list) |
 | `dayhand key list` | Every API key with its kind, scope and expiry (never the key itself) |
 | `dayhand key create <name>` | Create a key (printed once) that reads or writes, for an integration |
-| `dayhand key revoke <keyId>` | Revoke a key; the keys it created stop working too |
+| `dayhand key revoke <keyId>` | Revoke a key; the keys it created stop working too, and the webhooks it added are turned off |
 | `dayhand webhook` | Webhooks: HTTPS addresses that get a signed message for every task change (same as dayhand webhook list) |
 | `dayhand webhook list` | Every webhook, whether it is on, and why it was turned off |
 | `dayhand webhook add <url>` | Add a webhook; prints its signing secret once |
 | `dayhand webhook rm <webhookId>` | Remove a webhook and its delivery log |
 | `dayhand webhook test <webhookId>` | Send a webhook.test message now (also to a webhook that is off) |
-| `dayhand webhook enable <webhookId>` | Turn a webhook back on after it was turned off for failing |
+| `dayhand webhook enable <webhookId>` | Turn a webhook back on after it was turned off for failing or with its key |
 | `dayhand webhook deliveries <webhookId>` | The delivery log: newest first, each attempt's HTTP status or error |
 | `dayhand import <file>` | Import tasks from Dayhand's JSON export, an iCalendar file or a Todoist CSV export |
 | `dayhand backlog import <dir>` | Import a Backlog.md folder: each task file becomes a task; files imported before are skipped |

@@ -729,7 +729,7 @@ Same as dayhand device revoke
 .B dayhand calendar
 Your tasks in Google or Apple Calendar: the secret address of the read\-only feed (same as dayhand calendar url)
 .br
-Dated tasks become calendar events (with a time) or all\-day events, repeating ones with their rule, reminders as alerts. The address works without a key, so treat it like a password. Needs backend 0.7.0 or later (dayhand version).
+Dated tasks become calendar events (with a time) or all\-day events, repeating ones with their rule, reminders as alerts. The address works without a key, so treat it like a password; revoking a full key, which could read it, changes it too. Only the owner can do this: a cli key (an agent key gets exit 7, forbidden). dayhand calendar export works with any key. Needs backend 0.7.0 or later (dayhand version).
 .TP
 .B dayhand calendar url
 Show the feed's addresses (null when it is off)
@@ -774,12 +774,14 @@ agent (default) or cli: the actor of its changes (agent, cli)
 .RE
 .TP
 .B dayhand key revoke <keyId>
-Revoke a key; the keys it created stop working too
+Revoke a key; the keys it created stop working too, and the webhooks it added are turned off
+.br
+A full key could read the calendar address, so that changes too: on a terminal it asks first, with \-\-yes it changes. Webhooks from before backend 0.15.0 do not say which key added them: they stay as they are and are listed with the command that removes them. Earlier backends only stop the keys.
 .TP
 .B dayhand webhook
 Webhooks: HTTPS addresses that get a signed message for every task change (same as dayhand webhook list)
 .br
-Messages follow Standard Webhooks (webhook\-id, webhook\-timestamp, webhook\-signature); see docs/webhooks.md. Needs backend 0.8.0 or later and a key with scope full (dayhand version, dayhand key list).
+Messages follow Standard Webhooks (webhook\-id, webhook\-timestamp, webhook\-signature); see docs/webhooks.md. Only the owner can do this: a cli key (an agent key gets exit 7, forbidden). Needs backend 0.8.0 or later and a key with scope full (dayhand version, dayhand key list).
 .TP
 .B dayhand webhook list
 Every webhook, whether it is on, and why it was turned off
@@ -802,7 +804,7 @@ Remove a webhook and its delivery log
 Send a webhook.test message now (also to a webhook that is off)
 .TP
 .B dayhand webhook enable <webhookId>
-Turn a webhook back on after it was turned off for failing
+Turn a webhook back on after it was turned off for failing or with its key
 .TP
 .B dayhand webhook deliveries <webhookId>
 The delivery log: newest first, each attempt's HTTP status or error
