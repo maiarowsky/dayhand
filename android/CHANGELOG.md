@@ -25,6 +25,16 @@ called Helm until 0.9.0.
   the table says "no day count in the file" when `value` is missing. The "as of" line names each store's day or range
   of days when they differ, such as "as of iOS 11/18 · Android 11/16–11/17".
 
+### Fixed
+
+- A change made on the phone is dropped only when the server refuses it with one of its own error codes; after any
+  other error it waits and is sent later. One change the server keeps failing to take no longer holds up the others,
+  the line at the top of Today says how many wait, and the app never drops a new task on its own.
+- When the server has none of the tasks on the phone (a new or emptied one behind the same address), the app asks
+  whether to send them there or remove them from the phone, instead of removing them.
+- A task restored from a backup keeps its client id, so connecting to the server the backup came from no longer adds
+  it a second time. Details: [docs/android.md](../docs/android.md#connect-to-your-server).
+
 ## 0.15.0 (2026-11-20)
 
 Release: [Dayhand Planner 0.15.0](https://github.com/maiarowsky/dayhand/releases/tag/android-v0.15.0).

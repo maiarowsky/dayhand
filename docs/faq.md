@@ -119,6 +119,10 @@ the server.
   deployment's `--env-file`.
 - **"Replace the plan on this phone?"** The code is for another server than the one whose plan is on the
   phone. **Cancel** keeps everything; save a backup file first if you want to keep those tasks.
+- **"The server does not know these tasks."** The server has none of the tasks on the phone: it is new, was
+  emptied or was restored from another copy. Nothing was removed. **Send to the server** if only the phone
+  has them, **Remove from this phone** if the server already has the plan. If you are not sure, choose
+  **Decide later** and save a backup file first.
 - **"The server signed this phone out."** The device was revoked. Make a new code with `dayhand pair`; the
   tasks and waiting changes are still on the phone.
 
