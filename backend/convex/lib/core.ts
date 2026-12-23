@@ -118,6 +118,13 @@ export function changeOf(change: Record<string, unknown> | undefined): Record<st
   return change === undefined ? null : withoutLabelFields(change);
 }
 
+/** changeOf for one reader: a webhook's address is the owner's alone, so an agent gets its history without it. */
+export function changeFor(identity: Identity, action: string, change: Record<string, unknown> | undefined): Record<string, unknown> | null {
+  const shown = changeOf(change);
+  if (shown && identity.actor === "agent" && action.startsWith("webhook.")) delete shown.url;
+  return shown;
+}
+
 /**
  * The version of a stored task as an HTTP entity tag (RFC 9110): it changes
  * with every change to the task. Derived fields such as `overdue` are not part of it.

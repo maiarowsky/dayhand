@@ -4,7 +4,7 @@ import type { ObjectType } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import type { args } from "./args";
-import { changeOf, loadSettings, toTask, type Identity } from "./core";
+import { changeFor, loadSettings, toTask, type Identity } from "./core";
 import { isOverdue, localDate } from "./dates";
 import { renderCalendar } from "./ical";
 import { allProjects, toProject } from "./projectOps";
@@ -102,8 +102,8 @@ export async function exportPlan(ctx: QueryCtx, identity: Identity, input: Args)
       tasks: tasks.map(toTask),
       events: events.map(({ _id, _creationTime, userId, before, after, ...event }) => ({
         ...event,
-        ...(before === undefined ? {} : { before: changeOf(before) }),
-        ...(after === undefined ? {} : { after: changeOf(after) }),
+        ...(before === undefined ? {} : { before: changeFor(identity, event.action, before) }),
+        ...(after === undefined ? {} : { after: changeFor(identity, event.action, after) }),
       })),
     },
   };

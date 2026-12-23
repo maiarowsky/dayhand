@@ -267,6 +267,34 @@ describe("only the owner manages webhooks", () => {
     await expect(admin().action(internal.webhooks.create, { userId, actor: "agent", ...added })).rejects.toThrow(/Only the owner/);
     expect(await admin().query(internal.webhooks.list, { userId, actor: "app" })).toEqual([webhook]);
   });
+
+  test("the JSON export shows the address in webhook history to the owner and not to an agent key", async () => {
+    const { userId, webhook } = await setup();
+    const laptop = await createKey(userId, "laptop", "cli");
+    const agent = await createKey(userId, "planner", "agent");
+    const { keys } = (await rest(laptop, "GET", "/keys")).body;
+    await rest(laptop, "DELETE", `/keys/${keys.find((k: { name: string }) => k.name === "integration").id}`);
+    await rest(laptop, "DELETE", `/webhooks/${webhook.id}`);
+    // A task's own changes keep a field called url, whoever reads them.
+    const links = [{ url: "https://example.com/plan" }];
+    await rest(laptop, "POST", "/tasks", { body: { title: "Read the plan", links } });
+
+    const historyFor = async (reader: string) => {
+      const { status, body } = await rest(reader, "GET", "/export?format=json");
+      expect(status).toBe(200);
+      return body.content.events as { action: string; after: Record<string, unknown> }[];
+    };
+    const actions = ["webhook.create", "webhook.disable", "webhook.delete"];
+    const [owners, agents] = [await historyFor(laptop), await historyFor(agent)];
+    for (const action of actions) {
+      expect(owners.find((e) => e.action === action)?.after, action).toMatchObject({ webhookId: webhook.id, url: webhook.url });
+      const seen = agents.find((e) => e.action === action)?.after;
+      expect(seen, action).toMatchObject({ webhookId: webhook.id });
+      expect(seen, action).not.toHaveProperty("url");
+    }
+    expect(JSON.stringify(agents)).not.toContain(webhook.url);
+    expect(agents.find((e) => e.action === "create")?.after).toMatchObject({ links });
+  });
 });
 
 describe("revoking an API key", () => {

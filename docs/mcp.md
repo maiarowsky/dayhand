@@ -184,6 +184,8 @@ catalog again for changes to names, colors and notes. The REST routes have no pr
 - JSON adds a `projects` catalog in menu order, archived and empty projects included. Each task's
   `projectId` references an id in that catalog. The export version stays 1; older importers
   ignore project fields. [JSON import](api.md#import) describes restoration into another account.
+- Since backend 0.15.0 the history in the JSON has the addresses of webhooks only for the owner; an
+  `agent` key gets those entries without `url`.
 
 For iCalendar (`ics`), see [calendar.md](calendar.md).
 
