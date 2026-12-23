@@ -51,8 +51,9 @@ public:
 
     static QByteArray requestBody(const QString &path, const QJsonValue &args);
     /**
-     * Only a function that ran and refused the change is final. Anything else (no answer, 5xx, a wrong address
-     * answering 404) keeps the change for a later try, so a misconfigured server never throws away the user's work.
+     * Only a refusal with a known error code is final. Anything else (no answer, 5xx, a wrong address answering 404,
+     * an error without a code) keeps the change for a later try, so a server in a bad state never throws away the
+     * user's work.
      */
     static SendResult classify(const HttpReply &reply);
 

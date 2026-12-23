@@ -5,6 +5,7 @@
 #include "Json.h"
 #include "PairingApi.h"
 #include "PairingInput.h"
+#include "PlanSwitch.h"
 
 #include <QJsonObject>
 #include <QTest>
@@ -139,16 +140,35 @@ private slots:
         FakeServer server;
         const PairingApi api(server);
         MemoryCredentialStore store;
-        QCOMPARE(DevicePairing::connect(api, store, u"nonsense"_s, FakeServer::pairingCode, u"L"_s).error, ConnectError::BadAddress);
-        QCOMPARE(DevicePairing::connect(api, store, FakeServer::site, u"short"_s, u"L"_s).error, ConnectError::BadCode);
-        QCOMPARE(DevicePairing::connect(api, store, FakeServer::site, u"AAAA-AAAA-AAAA"_s, u"L"_s).error, ConnectError::InvalidCode);
+        const auto connect = [&](const QString &address, const QString &code, const QString &name) {
+            return DevicePairing::save(store, DevicePairing::exchange(api, address, code, name));
+        };
+        QCOMPARE(connect(u"nonsense"_s, FakeServer::pairingCode, u"L"_s).error, ConnectError::BadAddress);
+        QCOMPARE(connect(FakeServer::site, u"short"_s, u"L"_s).error, ConnectError::BadCode);
+        QCOMPARE(connect(FakeServer::site, u"AAAA-AAAA-AAAA"_s, u"L"_s).error, ConnectError::InvalidCode);
         QVERIFY(!store.load().credential);
-        const ConnectResult result = DevicePairing::connect(api, store, FakeServer::site + u"/"_s, u"e6m8 fe02 xsnt"_s, u"ThinkPad"_s);
+        const ConnectResult result = connect(FakeServer::site + u"/"_s, u"e6m8 fe02 xsnt"_s, u"ThinkPad"_s);
         const DeviceCredential expected{FakeServer::site, FakeServer::cloud, u"dev1"_s, u"ThinkPad"_s, FakeServer::deviceToken};
         QCOMPARE(result.credential, expected);
         QCOMPARE(store.load().credential, expected);
         QCOMPARE(DeviceCredential::fromJson(expected.toJson()), expected);
         QVERIFY(!DeviceCredential::fromJson(u"{\"serverUrl\":1}"_s));
+    }
+
+    void onlyAnotherServersPlanIsAskedAbout()
+    {
+        const QString home = u"https://home.convex.site"_s;
+        const PlanReplace replace{home, u"https://other.convex.site"_s};
+        QCOMPARE(PlanSwitch::check(home, u"https://other.convex.site"_s, 3, 2), replace);
+        QCOMPARE(PlanSwitch::check(home, u" https://other.convex.cloud/ "_s, 3, 0), replace);
+        // Waiting changes without a task (settings) count too; with nothing here there is nothing to ask.
+        QCOMPARE(PlanSwitch::check(home, u"https://other.convex.site"_s, 0, 1), replace);
+        QVERIFY(!PlanSwitch::check(home, u"https://other.convex.site"_s, 0, 0));
+        for (const QString &same : {home, home + u"/"_s, u"https://HOME.convex.site"_s, u"https://home.convex.cloud"_s})
+            QVERIFY2(!PlanSwitch::check(home, same, 3, 2), qPrintable(same));
+        // A computer that never had a server takes its plan to the first one; a mistyped address is an error of its own.
+        QVERIFY(!PlanSwitch::check(QString(), u"https://other.convex.site"_s, 3, 2));
+        QVERIFY(!PlanSwitch::check(home, u"other"_s, 3, 2));
     }
 
     void aTokenIsReusedUntilFiveMinutesBeforeItEnds()

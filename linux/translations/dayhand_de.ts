@@ -73,6 +73,14 @@
         <translation>Der Server hat ein Problem. Versuche es später erneut.</translation>
     </message>
     <message>
+        <source>The plan on this computer could not be cleared, so Dayhand did not connect. The plan stays as it was.</source>
+        <translation>Der Plan auf diesem Computer konnte nicht gelöscht werden, daher hat sich Dayhand nicht verbunden. Der Plan bleibt, wie er war.</translation>
+    </message>
+    <message>
+        <source>The plan on this computer changed while connecting, so nothing was cleared. Connect again with a new code.</source>
+        <translation>Der Plan auf diesem Computer hat sich während des Verbindens geändert, daher wurde nichts gelöscht. Verbinde dich erneut mit einem neuen Code.</translation>
+    </message>
+    <message>
         <source>The sign-in could not be saved in the keyring (is a Secret Service such as gnome-keyring running?).</source>
         <translation>Die Anmeldung konnte nicht im Schlüsselbund gespeichert werden (läuft ein Secret Service wie gnome-keyring?).</translation>
     </message>
@@ -365,6 +373,18 @@
     <message>
         <source>Dayhand forgets the sign-in on this computer. Your tasks and waiting changes stay here. To end it on the server too, run: dayhand revoke %1</source>
         <translation>Dayhand vergisst die Anmeldung auf diesem Computer. Deine Aufgaben und wartenden Änderungen bleiben hier. Um sie auch auf dem Server zu beenden, führe aus: dayhand revoke %1</translation>
+    </message>
+    <message>
+        <source>Replace the plan on this computer?</source>
+        <translation>Plan auf diesem Computer ersetzen?</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Replace and Connect</source>
+        <translation>Ersetzen und verbinden</translation>
     </message>
 </context>
 <context>
@@ -898,6 +918,20 @@
     <message>
         <source>The change could not be saved: %1</source>
         <translation>Die Änderung konnte nicht gespeichert werden: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer. What reached %1 stays there.</source>
+        <translation>
+            <numerusform>Auf diesem Computer liegt der Plan von %1. Eine Verbindung mit %2 ersetzt ihn durch den Plan dort und entfernt %n Aufgabe von diesem Computer. Was %1 schon erreicht hat, bleibt dort.</numerusform>
+            <numerusform>Auf diesem Computer liegt der Plan von %1. Eine Verbindung mit %2 ersetzt ihn durch den Plan dort und entfernt %n Aufgaben von diesem Computer. Was %1 schon erreicht hat, bleibt dort.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost. To keep them, connect to %1 again.</source>
+        <translation>
+            <numerusform>%n Änderung, die noch nicht an %1 gesendet wurde, geht verloren. Um sie zu behalten, verbinde dich wieder mit %1.</numerusform>
+            <numerusform>%n Änderungen, die noch nicht an %1 gesendet wurden, gehen verloren. Um sie zu behalten, verbinde dich wieder mit %1.</numerusform>
+        </translation>
     </message>
     <message>
         <source>The sign-in could not be removed from the keyring: %1</source>

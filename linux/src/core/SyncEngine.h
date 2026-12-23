@@ -3,19 +3,22 @@
 #include "ConvexRemote.h"
 #include "TaskRepository.h"
 
+#include <QSet>
 #include <QString>
 
 #include <functional>
+#include <optional>
 
 namespace dayhand {
 
 enum class DrainResult { Done, MoreLeft, RetryLater, Unauthorized };
 
 /**
- * Sends the outbox strictly in order, one change at a time, as the Android app's `OutboxProcessor`. A change
- * leaves the queue only when the server answered; on any doubt the processor stops, so nothing behind it can
- * overtake it. Resending after a lost answer is safe because every change carries the `clientId` the backend
- * deduplicates on.
+ * Sends the outbox in order, one change at a time. A change leaves the queue only when the server applied it or
+ * refused it for good. One that fails stays, and only what came later for the same task (or the settings) waits
+ * behind it, so a stuck change never holds back the rest. Two failures in a row are the server's trouble, not the
+ * change's, and end the run. Resending after a lost answer is safe because every change carries the `clientId` the
+ * backend deduplicates on.
  */
 class OutboxProcessor {
 public:
@@ -25,6 +28,9 @@ public:
     DrainResult drain();
 
 private:
+    /// The oldest change that has not failed in this run and waits behind no other. Right after a failure it is the
+    /// one tried least so far instead, so each gets its turn however many are stuck.
+    std::optional<OutboxOp> next(const QSet<qint64> &failed, bool afterFailure) const;
     /// Stored arguments plus the task's server id, which a task created offline gets only after its `add`.
     std::optional<QJsonValue> argsFor(const OutboxOp &op) const;
 

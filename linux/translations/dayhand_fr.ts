@@ -73,6 +73,14 @@
         <translation>Le serveur a un problème. Réessayez plus tard.</translation>
     </message>
     <message>
+        <source>The plan on this computer could not be cleared, so Dayhand did not connect. The plan stays as it was.</source>
+        <translation>Le plan sur cet ordinateur n&apos;a pas pu être effacé, Dayhand ne s&apos;est donc pas connecté. Le plan reste tel quel.</translation>
+    </message>
+    <message>
+        <source>The plan on this computer changed while connecting, so nothing was cleared. Connect again with a new code.</source>
+        <translation>Le plan sur cet ordinateur a changé pendant la connexion, rien n&apos;a donc été effacé. Reconnectez-vous avec un nouveau code.</translation>
+    </message>
+    <message>
         <source>The sign-in could not be saved in the keyring (is a Secret Service such as gnome-keyring running?).</source>
         <translation>La connexion n&apos;a pas pu être enregistrée dans le trousseau (un Secret Service comme gnome-keyring est-il lancé ?).</translation>
     </message>
@@ -365,6 +373,18 @@
     <message>
         <source>Dayhand forgets the sign-in on this computer. Your tasks and waiting changes stay here. To end it on the server too, run: dayhand revoke %1</source>
         <translation>Dayhand oublie la connexion sur cet ordinateur. Vos tâches et les modifications en attente restent ici. Pour y mettre fin aussi sur le serveur, lancez : dayhand revoke %1</translation>
+    </message>
+    <message>
+        <source>Replace the plan on this computer?</source>
+        <translation>Remplacer le plan sur cet ordinateur ?</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Replace and Connect</source>
+        <translation>Remplacer et se connecter</translation>
     </message>
 </context>
 <context>
@@ -898,6 +918,20 @@
     <message>
         <source>The change could not be saved: %1</source>
         <translation>La modification n&apos;a pas pu être enregistrée : %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer. What reached %1 stays there.</source>
+        <translation>
+            <numerusform>Cet ordinateur contient le plan de %1. Se connecter à %2 le remplace par le plan de ce serveur et retire %n tâche de cet ordinateur. Ce qui est parvenu à %1 y reste.</numerusform>
+            <numerusform>Cet ordinateur contient le plan de %1. Se connecter à %2 le remplace par le plan de ce serveur et retire %n tâches de cet ordinateur. Ce qui est parvenu à %1 y reste.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost. To keep them, connect to %1 again.</source>
+        <translation>
+            <numerusform>%n modification pas encore envoyée à %1 sera perdue. Pour la conserver, reconnectez-vous à %1.</numerusform>
+            <numerusform>%n modifications pas encore envoyées à %1 seront perdues. Pour les conserver, reconnectez-vous à %1.</numerusform>
+        </translation>
     </message>
     <message>
         <source>The sign-in could not be removed from the keyring: %1</source>
