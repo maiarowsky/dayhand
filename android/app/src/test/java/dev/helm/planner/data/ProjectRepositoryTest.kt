@@ -10,6 +10,7 @@ import dev.helm.planner.data.local.*
 import dev.helm.planner.data.remote.MutationSender
 import dev.helm.planner.data.remote.QueryRunner
 import dev.helm.planner.data.remote.RemoteEvent
+import dev.helm.planner.data.remote.RemoteJson
 import dev.helm.planner.data.remote.RemoteTask
 import dev.helm.planner.data.remote.SendResult
 import dev.helm.planner.data.remote.TaskRemote
@@ -158,10 +159,15 @@ class ProjectRepositoryTest {
         assertEquals(listOf(Mutations.ADD, Mutations.UPDATE), db.outbox().all().map { it.mutation })
     }
 
-    private fun projectsQuery(vararg archived: Pair<String, Boolean>) = QueryRunner { _, _ ->
-        SendResult.Applied(JsonArray(archived.map { (id, isArchived) -> buildJsonObject {
-            put("id", id); put("name", id); put("position", 0.0); if (isArchived) put("archivedAt", 1)
-        } }))
+    /** A server with these projects, and with every task it is asked about. */
+    private fun projectsQuery(vararg archived: Pair<String, Boolean>) = QueryRunner { path, args ->
+        SendResult.Applied(if (path == RemoteJson.QUERY_TASK) {
+            buildJsonObject { put("task", buildJsonObject { put("id", args.getValue("taskId")) }) }
+        } else {
+            JsonArray(archived.map { (id, isArchived) -> buildJsonObject {
+                put("id", id); put("name", id); put("position", 0.0); if (isArchived) put("archivedAt", 1)
+            } })
+        })
     }
 
     private fun appliedWithServerIds(sent: MutableList<JsonObject>, refuse: (JsonObject) -> SendResult?) = MutationSender { _, args ->

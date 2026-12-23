@@ -83,14 +83,16 @@ class OutboxProcessor(
             when (val result = (copyOf as? TaskLookup.NoAnswer)?.result ?: sender.send(op.mutation, JsonObject(args - FORMER_ID))) {
                 is SendResult.Applied -> store.acknowledge(op, result.value)
                 is SendResult.Rejected -> {
-                    when (assignmentRefused(op, args, result)) {
+                    // Asked first: a server without the task refuses every change to it, whatever its project.
+                    val unknown = taskUnknown(args, result)
+                    when (if (unknown) false else assignmentRefused(op, args, result)) {
                         true -> store.clearProjectAssignment(op) // Retry the same seq, not a new/reordered task.
                         null -> keep(op, "project assignment lookup unavailable")?.let { return it }
                         false -> when {
                             "repeatedFrom" in args -> store.dropRepeatProof(op)
                             // A new task is nowhere but on the phone, and a server without the task may be the wrong
                             // one, so not even a refusal drops these. A snapshot tells whether the task was purged.
-                            op.mutation == Mutations.ADD || taskUnknown(args, result) ->
+                            op.mutation == Mutations.ADD || unknown ->
                                 keep(op, result.message, refused = true)?.let { return it }
                             else -> store.reject(op, result.message)
                         }

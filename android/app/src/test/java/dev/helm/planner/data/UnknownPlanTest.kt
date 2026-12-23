@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dev.helm.planner.data.local.HelmDatabase
+import dev.helm.planner.data.local.Mutations
 import dev.helm.planner.data.local.TaskStatus
 import dev.helm.planner.data.remote.RemoteJson
 import dev.helm.planner.sync.OutboxProcessor
@@ -167,6 +168,31 @@ class UnknownPlanTest {
         assertEquals(JsonPrimitive("done"), right.task("Water the plants")["status"])
         assertEquals(TaskStatus.DONE, db.tasks().all().single().status)
         assertNull("the question goes when the server knows the tasks", asked)
+    }
+
+    @Test fun aProjectChosenMeanwhileWaitsForTheRightServer() = runBlocking {
+        val right = server
+        val garden = right.makeProject("Garden")
+        meetAnotherServer("Water the plants")
+        repository.setProject(idOf("Water the plants"), garden)
+        send()
+        assertEquals("the task stays in the project on the phone", garden, db.tasks().all().single().projectId)
+        assertEquals("the change waits", listOf(Mutations.UPDATE), db.outbox().all().map { it.mutation })
+
+        server = right
+        sync()
+        assertEquals("Garden", right.projectOf("Water the plants"))
+        assertEquals(garden, db.tasks().all().single().projectId)
+    }
+
+    @Test fun aProjectChosenMeanwhileGoesWithTheTasksSentThere() = runBlocking {
+        val garden = server.makeProject("Garden")
+        meetAnotherServer("Water the plants")
+        repository.setProject(idOf("Water the plants"), garden)
+        send()
+        repository.sendUnknown()
+        sync()
+        assertEquals("Garden", server.projectOf("Water the plants"))
     }
 
     @Test fun sendingPutsTheWholePlanOnTheServerOnce() = runBlocking {
