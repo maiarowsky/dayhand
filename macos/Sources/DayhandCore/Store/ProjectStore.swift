@@ -210,22 +210,13 @@ struct ProjectInput: Sendable {
  */
 enum ProjectSync {
     /**
-     * A task change the server refused about its project, handled here (true) or left to the task rules (false):
-     *
-     * - For its project (archived or deleted elsewhere): the change keeps its place in the queue, marked with the
-     *   refusal (`lastError`), and goes again without the project. The task leaves the project here unless a later
-     *   change moves it, and the next snapshot shows where the server has it.
-     * - For its `projectId` argument (a server without projects, 0.12.x): the server is marked as such and the change
-     *   goes again without `projectId`; the task keeps its project on this Mac.
-     *
-     * Either happens once: a change already sent again is refused by the task rules.
+     * A task change the server refused for its project (archived or deleted elsewhere), handled here (true) or left to
+     * the task rules (false): the change keeps its place in the queue, marked with the refusal (`lastError`), and goes
+     * again without the project. The task leaves the project here unless a later change moves it, and the next snapshot
+     * shows where the server has it. This happens once: a change already sent again is refused by the task rules.
      */
     static func refused(_ db: Database, _ op: OutboxOp, reason: String) throws -> Bool {
         guard let localId = op.taskLocalId, let project = JSONValue.decode(op.argsJson)?["projectId"] else { return false }
-        if RemoteJSON.refusesProjectField(reason), try Meta.projectSupport(db) != .unsupported {
-            try Meta.write(db, ProjectSupport.unsupported)
-            return true
-        }
         guard RemoteJSON.refusesProject(reason), op.lastError.map(RemoteJSON.refusesProject) != true else { return false }
         try db.execute(sql: "UPDATE outbox SET lastError = ? WHERE seq = ?", arguments: [reason, op.seq])
         guard var task = try TaskItem.fetchOne(db, key: localId) else { return true }
@@ -234,6 +225,14 @@ enum ProjectSync {
         if !movedLater, task.projectLocalId == project.string { task.projectLocalId = nil }
         task.serverUpdatedAt = nil
         try task.save(db)
+        return true
+    }
+
+    /// A server without projects (0.12.x) does not know the `projectId` argument of a task change: the server is marked
+    /// as such, so the change goes again without it (true). The task keeps its project on this Mac.
+    static func unknownToServer(_ db: Database, _ op: OutboxOp) throws -> Bool {
+        guard JSONValue.decode(op.argsJson)?["projectId"] != nil, try Meta.projectSupport(db) != .unsupported else { return false }
+        try Meta.write(db, ProjectSupport.unsupported)
         return true
     }
 

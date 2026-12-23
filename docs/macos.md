@@ -193,8 +193,9 @@ Since 0.3.0 the Mac shows agent work read-only and edits the notification settin
   no pagination on the Mac. When plan health counts more pending requests than the list shows, the header labels
   them as the newest subset. For a larger batch, use the CLI's [approval list options](cli.md#dayhand-approvals).
   Deciding, pausing agents, tool policies and ending a claim stay on the phone and with `dayhand`.
-- A settings change made without a server waits in the outbox and goes to the first server the Mac connects to.
-  Until a server has sent its settings, the time zone stays this Mac's at the moment of the change.
+- A settings change made without a server waits in the outbox and goes to the server the plan came from. On a Mac
+  that never had a server it goes to the first one. Until a server has sent its settings, the time zone stays this
+  Mac's at the moment of the change.
 
 ## What is left for parity with the Android app
 

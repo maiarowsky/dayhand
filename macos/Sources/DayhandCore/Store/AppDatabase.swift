@@ -282,8 +282,8 @@ extension TaskEvent: FetchableRecord, PersistableRecord {
 }
 
 /**
- * One local change waiting for the server. Rows are sent strictly in [seq] order and deleted only after the server
- * answered, so they survive the app being quit and the Mac restarting.
+ * One local change waiting for the server. Rows are sent in [seq] order (`OutboxProcessor`) and deleted only after the
+ * server decided about them, so they survive the app being quit and the Mac restarting.
  *
  * [argsJson] holds the mutation arguments without `taskId`: the task is named by [taskLocalId] and its server id is
  * filled in at send time, because a task created offline has none yet. A task's project is named the same way:

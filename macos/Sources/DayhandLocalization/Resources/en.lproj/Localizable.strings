@@ -12,6 +12,8 @@
 	<string>%@ (in the trash)</string>
 	<key>%@ at %@</key>
 	<string>%1$@ at %2$@</string>
+	<key>%@ not sent to %@ yet will be lost.</key>
+	<string>%1$@ not sent to %2$@ yet will be lost.</string>
 	<key>%@ of %@</key>
 	<string>%1$@ of %2$@</string>
 	<key>%@ on the day</key>
@@ -546,6 +548,8 @@
 	<string>Project: %@</string>
 	<key>Projects</key>
 	<string>Projects</string>
+	<key>Projects removed from this Mac: %lld (including their notes).</key>
+	<string>Projects removed from this Mac: %lld (including their notes).</string>
 	<key>Proof of completion</key>
 	<string>Proof of completion</string>
 	<key>Proposals (%lld)</key>
@@ -580,6 +584,10 @@
 	<string>Repeat</string>
 	<key>Repeats</key>
 	<string>Repeats</string>
+	<key>Replace and Connect</key>
+	<string>Replace and Connect</string>
+	<key>Replace the plan on this Mac?</key>
+	<string>Replace the plan on this Mac?</string>
 	<key>Requests and proposals</key>
 	<string>Requests and proposals</string>
 	<key>Requires a connection to the server.</key>
@@ -734,6 +742,8 @@
 	<string>They take no new tasks; their tasks stay in them.</string>
 	<key>This Mac</key>
 	<string>This Mac</string>
+	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac. What reached %@ stays there.</key>
+	<string>This Mac holds the plan of %1$@. Connecting to %2$@ replaces it with the plan there and removes %3$@ from this Mac. What reached %4$@ stays there.</string>
 	<key>This version</key>
 	<string>This version</string>
 	<key>Tick %@</key>
@@ -750,6 +760,8 @@
 	<string>To Tomorrow</string>
 	<key>To do</key>
 	<string>To do</string>
+	<key>To keep them, connect to %@ again.</key>
+	<string>To keep them, connect to %@ again.</string>
 	<key>To plan</key>
 	<string>To plan</string>
 	<key>To today</key>

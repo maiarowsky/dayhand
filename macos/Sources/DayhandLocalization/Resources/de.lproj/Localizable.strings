@@ -12,6 +12,8 @@
 	<string>%@ (im Papierkorb)</string>
 	<key>%@ at %@</key>
 	<string>%1$@ um %2$@</string>
+	<key>%@ not sent to %@ yet will be lost.</key>
+	<string>Was noch nicht an %2$@ gesendet wurde, geht verloren: %1$@.</string>
 	<key>%@ of %@</key>
 	<string>%1$@ von %2$@</string>
 	<key>%@ on the day</key>
@@ -546,6 +548,8 @@
 	<string>Projekt: %@</string>
 	<key>Projects</key>
 	<string>Projekte</string>
+	<key>Projects removed from this Mac: %lld (including their notes).</key>
+	<string>Von diesem Mac entfernte Projekte: %lld (einschließlich ihrer Notizen).</string>
 	<key>Proof of completion</key>
 	<string>Nachweis der Erledigung</string>
 	<key>Proposals (%lld)</key>
@@ -580,6 +584,10 @@
 	<string>Wiederholen</string>
 	<key>Repeats</key>
 	<string>Wiederholt sich</string>
+	<key>Replace and Connect</key>
+	<string>Ersetzen und verbinden</string>
+	<key>Replace the plan on this Mac?</key>
+	<string>Plan auf diesem Mac ersetzen?</string>
 	<key>Requests and proposals</key>
 	<string>Anfragen und Vorschläge</string>
 	<key>Requires a connection to the server.</key>
@@ -734,6 +742,8 @@
 	<string>Sie nehmen keine neuen Aufgaben an; ihre Aufgaben bleiben darin.</string>
 	<key>This Mac</key>
 	<string>Dieser Mac</string>
+	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac. What reached %@ stays there.</key>
+	<string>Auf diesem Mac liegt der Plan von %1$@. Eine Verbindung mit %2$@ ersetzt ihn durch den Plan dort und entfernt %3$@ von diesem Mac. Was %4$@ schon erreicht hat, bleibt dort.</string>
 	<key>This version</key>
 	<string>Diese Version</string>
 	<key>Tick %@</key>
@@ -750,6 +760,8 @@
 	<string>Auf morgen</string>
 	<key>To do</key>
 	<string>Zu erledigen</string>
+	<key>To keep them, connect to %@ again.</key>
+	<string>Um das zu behalten, verbinde dich wieder mit %@.</string>
 	<key>To plan</key>
 	<string>Zu planen</string>
 	<key>To today</key>

@@ -107,10 +107,12 @@ This version is the basic one (MVP):
 - **Menu bar**: the number of open tasks today (a warning icon when some are overdue), quick add, and today's
   open tasks to tick off without opening the window. Closing the window keeps Dayhand in the menu bar.
 - **Connect** with a code from `dayhand pair`, typed or from a `dayhand://pair?…` link, or a `helm://pair?…` one from older versions (the app
-  registers both schemes). **Not now** keeps everything on the Mac until a server is connected.
+  registers both schemes). **Not now** keeps everything on the Mac until a server is connected. A code for another
+  server than the one whose plan is on the Mac first asks **Replace the plan on this Mac?**
+  ([another server](#how-it-works)).
 - **Offline first**: every change is in the local database and the outbox at once; the screens never wait for
-  the network. Changes are sent in order when the server can be reached. Managing projects is the exception: it
-  needs the server ([Projects](#projects)).
+  the network. Changes are sent in order when the server can be reached, and wait while it is paused. Managing projects
+  is the exception: it needs the server ([Projects](#projects)).
 - **Reminders and the morning summary** as macOS notifications, worked out on the Mac from the local database
   with the Android app's rules, in the time zone of the server settings (this Mac's until a server has sent them). A
   reminder's **Done** completes the task. Settings → General → **Notifications** changes the **Morning summary**
@@ -184,6 +186,21 @@ into an app JWT for an hour, kept in memory only and fetched again five minutes 
 changes stay. Network errors and `503` keep the token and retry. **Disconnect** forgets the sign-in on the Mac and
 names `dayhand revoke <deviceId>` for the server.
 
+**Refusals and failures.** A change leaves the outbox when the server applied it, or refused it with one of the
+backend's codes (`ErrorCode` in `backend/convex/lib/core.ts`, `RemoteJSON.refusalCodes` on the Mac). Any other answer
+decides nothing and keeps the change: a paused server, a time limit, a function or an argument the server does not
+know, `5xx`. The queue stops there and tries again in the next round. A change that has failed three times is stepped
+over: it stays in the outbox and is tried in every round, and only the changes that build on it wait (the same task,
+the next occurrence its completion makes, a later pick of the "now" task, a later settings change). While any change
+waits, the status line says how many.
+
+**Another server.** The Mac remembers the server of its plan, after **Disconnect** too. A code for another address is
+not used before the user agrees to **Replace the plan on this Mac?**, which says how many tasks, projects and waiting
+changes go (`PlanSwitch`, the Android app's rule). Once the new server has taken the code, the plan and the outbox are
+erased, and only then the new sign-in is stored and the first round runs, so no change reaches a server it was not
+made for. **Cancel** or a refused code changes nothing. A plan that never had a server goes to the first one without
+a question.
+
 **Coming soon: cheaper live updates.** Automatic polling starts at 60 seconds while the app is active and has a
 visible window. Every three unchanged merges double that interval (120, 240, then at most 300 seconds). A changed
 merge, user interaction, waking the Mac or bringing the app back to the foreground resets it to 60 seconds, and
@@ -233,12 +250,13 @@ says "Needs backend 0.13.0 or later".
   changed, or `app:deleteProject` with `moveTasksTo` another project or `none`. Each change is checked on the Mac
   first (the rules above), and the server's answer is written into the local database at once (a deletion moves the
   tasks on the Mac as the server did); the snapshot keeps reconciling. Without a server, offline, or when the call
-  gets no answer, it fails with "Requires a connection to the server." and nothing is queued; any other refusal comes
-  back in the server's words and nothing changes. A call waits for a running sync round and the next round waits for
-  it, so no snapshot read before a change can undo it. The project editor and the deletion dialog stay open until the
-  server has the change and show the failure above their buttons; Move, Archive and Restore show it in an alert.
-- **The offline queue holds task changes (and the settings) only**, appended at the end and sent oldest first, with
-  no barriers, gating or waiting conditions. Putting a task into a project (`projectId` in `app:add` and
+  gets no answer or an error without a code, it fails with "Requires a connection to the server." and nothing is
+  queued; any other refusal comes back in the server's words and nothing changes. A call waits for a running sync round
+  and the next round waits for it, so no snapshot read before a change can undo it. The project editor and the deletion
+  dialog stay open until the server has the change and show the failure above their buttons; Move, Archive and Restore
+  show it in an alert.
+- **The offline queue holds task changes (and the settings) only**, appended at the end and sent oldest first
+  ([what stops it](#how-it-works)). Putting a task into a project (`projectId` in `app:add` and
   `app:update`, `null` takes it out) is such a task change and names only a project the server has confirmed (one
   with a server id); any other target is refused at once ("That project is not on the server yet."). The outbox
   names the project by its local id and sends its server id. A repeating task's next occurrence made on the Mac keeps
@@ -321,12 +339,14 @@ at the end of the sync loop's wait, which unit tests and debug builds did not re
 - **Rules, case for case with the other clients**: dates and DST (`HelmDatesTest`), Today
   (`TodaySectionsTest`), repeat (`RecurrenceTest` and the backend's `repeat.test.ts`, with the RFC 5545 dates of
   python-dateutil), input rules (`TaskRulesTest`), reminders (`ReminderRulesTest`), the merge
-  (`SnapshotMergerTest`) and pairing input (`PairingInputTest`) from the Android app; the date phrases of
-  `cli/tests/when.unit.test.ts`, both clock-change weeks included.
+  (`SnapshotMergerTest`), pairing input (`PairingInputTest`) and when connecting asks first (`PlanSwitchTest`) from
+  the Android app; the date phrases of `cli/tests/when.unit.test.ts`, both clock-change weeks included.
 - **The outbox and sync against a fake server** (`FakeServer.swift`, in memory): offline changes reach the server
-  in order, a change whose answer was lost is applied once, a waiting change keeps its field against a newer
-  snapshot, a refused change is dropped and repaired, a revoked Mac stops with its changes kept, a refused JWT is
-  refreshed and the call repeated. `HistoryTests.swift` checks history parsing and actor attribution, fetching
+  in order, changes made while the server is paused wait and reach it when it resumes, a change the server keeps
+  failing holds up only the changes that build on it, a change whose answer was lost is applied once, a waiting change
+  keeps its field against a newer snapshot, a refused change is dropped and repaired, a revoked Mac stops with its
+  changes kept, a refused JWT is refreshed and the call repeated, and the codes that count as a refusal are those of
+  the backend. `HistoryTests.swift` checks history parsing and actor attribution, fetching
   and cache replacement, retaining cached history offline, and removing it when a task is purged or local data
   is erased. It also checks trash expiry and queuing an offline restore. `RepeatEditingTests.swift` checks the editors'
   drafts against the rules they make, that rules and reminders `TaskRules` refuses queue nothing, and that a
@@ -362,7 +382,7 @@ at the end of the sync loop's wait, which unit tests and debug builds did not re
   tasks moved to a project or out of any) act on the server at once and the rows follow; a project call waits for a
   running round; a refusal comes back in the server's words; tasks put offline into a confirmed project arrive with
   its server id, while a project the server has not confirmed is refused on the Mac; a refused assignment leaves
-  the task without the project; the queue goes strictly in order (trash, restore, archive and now never wait). With
+  the task without the project; the queue goes in order (trash, restore, archive and now never wait). With
   the fake server acting as 0.12 (no projects): project calls report the requirement, tasks sync without
   `projectId`, nothing on the Mac is lost and nothing is retried.
 - **Against a real local backend** (`LiveBackendTests` and `LiveProjectsTests`, off by default): pairs with a code,
@@ -412,6 +432,9 @@ at the end of the sync loop's wait, which unit tests and debug builds did not re
 - **Plan** (`PlanTests`): the seven days from today, a Sunday included, and moving them by sevens, where times sit in the grid and the half hour a point
   gives, tasks whose blocks overlap sharing the width, a short window keeping room for the hours, and a place's active
   tasks due in the week, narrowed by the search.
+- **Connecting to another server** (`ConnectTests`, two servers in memory): nothing goes to the new server before the
+  user agrees, a refused code keeps the plan, and after a yes neither the old plan nor its waiting changes reach the
+  new server; the same server again asks nothing and gets the waiting changes; the question in English and Polish.
 - **History presentation and editor texts** (`DayhandUITests`): refresh-key equality and connection-recovery
   classification, placeholders for fresh, cached and local-only history, translated, actor-neutral claim labels,
   the month choices and counts of the repeat editor in English and Polish, and picker days and times that do not

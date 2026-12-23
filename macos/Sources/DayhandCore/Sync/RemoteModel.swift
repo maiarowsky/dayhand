@@ -92,11 +92,14 @@ public struct Snapshot: Hashable, Sendable {
 public enum SendResult: Hashable, Sendable {
     /// The server applied the mutation (or had already applied it: same `clientId`).
     case applied(JSONValue)
-    /// The server's function refused it for good (bad argument, task gone); resending cannot help.
+    /// The server's function refused it for good, with one of its codes (bad argument, task gone); resending cannot help.
     case rejected(String)
+    /// The server answered but decided nothing: it is paused, ran out of time, has a problem, or does not know the
+    /// function or an argument. Keep the change.
+    case undecided(String)
     /// The token is missing, wrong or expired; keep the change until the user fixes it.
     case unauthorized
-    /// No answer or a transient server problem; try again later.
+    /// No answer; try again later.
     case failed(String)
 }
 
@@ -111,6 +114,12 @@ public enum RemoteJSON {
     public static let queryProposals = "app:listProposals"
     /// Since backend 0.13.0: every project, archived ones included, without counts.
     public static let queryProjects = "app:listProjects"
+
+    /// The codes the backend refuses a call with for good: `ErrorCode` in `backend/convex/lib/core.ts` without
+    /// `unauthenticated`. An error with none of them is no decision (`SendResult.undecided`).
+    public static let refusalCodes: Set<String> = [
+        "invalid_argument", "not_found", "precondition_failed", "conflict", "agents_paused", "forbidden", "approval_required",
+    ]
 
     /// Arguments of [queryTasks]: everything except the trash, done and archived included.
     public static let tasksArgs: JSONValue = ["includeArchived": true, "includeDone": true]

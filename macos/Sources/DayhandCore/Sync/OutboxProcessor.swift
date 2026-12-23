@@ -2,8 +2,8 @@ import Foundation
 
 /// Durable queue of local changes, as the processor needs it.
 public protocol OutboxStore: Sendable {
-    /// The oldest waiting change, or nil when everything was sent.
-    func next() async throws -> OutboxOp?
+    /// The oldest waiting change, with [seq] the oldest after that one; nil when there is none.
+    func next(after seq: Int64?) async throws -> OutboxOp?
     func serverIdOf(_ taskLocalId: String) async throws -> String?
     /// The server id of the project with [localId], or nil when it is not on this Mac.
     func projectRef(_ localId: String) async throws -> String?
@@ -13,6 +13,9 @@ public protocol OutboxStore: Sendable {
     func acknowledge(_ op: OutboxOp, value: JSONValue) async throws
     /// The server refused [op] for good: forget it and let the next snapshot repair the row.
     func reject(_ op: OutboxOp, reason: String) async throws
+    /// The server does not know an argument of [op], as its error [reason] says: true when [op] now goes without it,
+    /// false when the error is about something else.
+    func adapt(_ op: OutboxOp, reason: String) async throws -> Bool
     func recordFailure(_ op: OutboxOp, reason: String) async throws
 }
 
@@ -21,13 +24,19 @@ public enum DrainResult: Hashable, Sendable {
 }
 
 /**
- * Sends the outbox strictly in order, one change at a time, as the Android app's `OutboxProcessor`. A change leaves
- * the queue only when the server answered; on any doubt the processor stops, so nothing behind it can overtake it.
+ * Sends the outbox in order, one change at a time. A change leaves the queue only when the server decided about it; on
+ * any doubt the processor stops, so nothing behind it can overtake it. Only a change the server keeps answering without
+ * a decision, [patience] times by now, is stepped over: it stays in the queue and is tried again in every run, and of the
+ * changes behind it only those that build on it wait ([waits]), so it cannot hold up the rest for good.
  * Resending after a lost answer is safe because every change carries the `clientId` the backend deduplicates on.
- * The outbox holds task changes and settings only, and nothing in it waits for anything but the change before it.
+ * The outbox holds task changes and settings only.
  */
 public struct OutboxProcessor: Sendable {
     public static let maxOpsPerRun = 200
+    /// Until a change has failed this often the server itself may be in trouble, so it is not asked about the others.
+    static let patience = 3
+    /// The changes about no single task: the "now" flag moves from task to task.
+    private static let acrossTasks: Set<String> = [Mutations.setNow, Mutations.updateSettings]
 
     let store: OutboxStore
     let sender: MutationSender
@@ -40,29 +49,72 @@ public struct OutboxProcessor: Sendable {
     }
 
     public func drain() async throws -> DrainResult {
-        for _ in 0..<maxOps {
-            guard let op = try await store.next() else { return .done }
-            let args: JSONValue
-            switch try await argsFor(op) {
-            case .send(let ready): args = ready
-            case .refuse(let reason):
-                try await store.reject(op, reason: reason)
+        var stuck: [OutboxOp] = []
+        var decided = 0
+        while let op = try await store.next(after: stuck.last?.seq) {
+            if try await waits(op, for: stuck) {
+                stuck.append(op)
                 continue
             }
-            switch await sender.send(mutation: op.mutation, args: args) {
-            case .applied(let value):
-                try await store.acknowledge(op, value: value)
-            case .rejected(let message):
-                try await store.reject(op, reason: message)
-            case .unauthorized:
-                try await store.recordFailure(op, reason: "unauthorized")
-                return .unauthorized
-            case .failed(let message):
-                try await store.recordFailure(op, reason: message)
+            guard decided < maxOps else { return .moreLeft }
+            switch try await send(op) {
+            case .decided:
+                decided += 1
+            case .undecided:
+                guard op.attempts + 1 >= Self.patience else { return .retryLater }
+                stuck.append(op)
+            case .noAnswer:
                 return .retryLater
+            case .unauthorized:
+                return .unauthorized
             }
         }
-        return try await store.next() == nil ? .done : .moreLeft
+        return stuck.isEmpty ? .done : .retryLater
+    }
+
+    private enum Outcome {
+        /// Gone from the queue, or changed so that it goes again at once.
+        case decided
+        case undecided, noAnswer, unauthorized
+    }
+
+    private func send(_ op: OutboxOp) async throws -> Outcome {
+        let args: JSONValue
+        switch try await argsFor(op) {
+        case .send(let ready): args = ready
+        case .refuse(let reason):
+            try await store.reject(op, reason: reason)
+            return .decided
+        }
+        switch await sender.send(mutation: op.mutation, args: args) {
+        case .applied(let value):
+            try await store.acknowledge(op, value: value)
+            return .decided
+        case .rejected(let message):
+            try await store.reject(op, reason: message)
+            return .decided
+        case .undecided(let message):
+            if try await store.adapt(op, reason: message) { return .decided }
+            try await store.recordFailure(op, reason: message)
+            return .undecided
+        case .unauthorized:
+            try await store.recordFailure(op, reason: "unauthorized")
+            return .unauthorized
+        case .failed(let message):
+            try await store.recordFailure(op, reason: message)
+            return .noAnswer
+        }
+    }
+
+    /// Whether [op] builds on a stuck change: one about the same task, the completion that makes the task of [op] on the
+    /// server, or, when both are [acrossTasks], one of the same kind.
+    private func waits(_ op: OutboxOp, for stuck: [OutboxOp]) async throws -> Bool {
+        if Self.acrossTasks.contains(op.mutation), stuck.contains(where: { $0.mutation == op.mutation }) { return true }
+        guard let localId = op.taskLocalId else { return false }
+        let tasks = stuck.compactMap(\.taskLocalId)
+        if tasks.contains(localId) { return true }
+        guard tasks.contains(where: { TaskRepository.isNextOccurrence(localId, of: $0) }) else { return false }
+        return try await store.serverIdOf(localId) == nil
     }
 
     /// The arguments as sent, or why the change cannot be sent at all.

@@ -9,10 +9,11 @@ extension RepositoryError {
 /**
  * Project management, online only: each change is checked on the Mac as the server checks it (`ProjectRules`), sent
  * to the server at once and, once the server has it, written into the local database, so the screens show it without
- * waiting for the next snapshot. Nothing is queued. Without a connection a change fails with
- * `RepositoryError.needsConnection` (and without a pairing there is no engine to call: the screens say the same); a
- * server without projects fails it with `ProjectSupport.requirement`, and any other refusal with the server's words,
- * the Mac left as it was. A call waits for a running round and the next round waits for it.
+ * waiting for the next snapshot. Nothing is queued. Without a connection, or with a server that is paused or in
+ * trouble, a change fails with `RepositoryError.needsConnection` (and without a pairing there is no engine to call:
+ * the screens say the same); a server without projects fails it with `ProjectSupport.requirement`, and any other
+ * refusal with the server's words, the Mac left as it was. A call waits for a running round and the next round waits
+ * for it.
  */
 extension SyncEngine {
     /// A new project at the end of the sidebar. [icon] and [note] may be blank (none).
@@ -74,12 +75,12 @@ extension SyncEngine {
         switch await sender.send(mutation: mutation, args: .object(args)) {
         case .applied(let value):
             return value
-        case .rejected(let message) where RemoteJSON.isMissingFunction(message):
+        case .undecided(let message) where RemoteJSON.isMissingFunction(message):
             try await repository.markProjectsUnsupported()
             throw RepositoryError.invalid(ProjectSupport.unsupported.requirement ?? message)
         case .rejected(let message):
             throw RepositoryError.invalid(message)
-        case .unauthorized, .failed:
+        case .undecided, .unauthorized, .failed:
             throw RepositoryError.needsConnection
         }
     }

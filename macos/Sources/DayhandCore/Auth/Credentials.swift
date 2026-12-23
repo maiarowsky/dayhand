@@ -111,7 +111,8 @@ public enum ConnectError: Error, Hashable, Sendable {
 
 /**
  * Pairs this Mac with a server: checks the input, exchanges the one-time code for a device token
- * (`POST /auth/pair`) and stores it. Nothing is stored unless the server accepted the code.
+ * (`POST /auth/pair`) and stores it. Nothing is stored unless the server accepted the code; [beforeStoring] runs in
+ * between, and when it fails nothing is stored either.
  */
 public struct DevicePairing: Sendable {
     /// The backend accepts 1 to 100 characters (`deviceName` in docs/pairing.md).
@@ -126,7 +127,9 @@ public struct DevicePairing: Sendable {
         self.store = store
     }
 
-    public func connect(address: String, code: String, deviceName: String) async -> Result<DeviceCredential, ConnectError> {
+    public func connect(
+        address: String, code: String, deviceName: String, beforeStoring: @Sendable () async throws -> Void = {}
+    ) async -> Result<DeviceCredential, ConnectError> {
         guard let serverUrl = PairingInput.normalizeServerUrl(address) else { return .failure(.badAddress) }
         guard let normalizedCode = PairingInput.normalizeCode(code) else { return .failure(.badCode) }
         switch await api.pair(serverUrl: serverUrl, code: normalizedCode, deviceName: Self.label(deviceName)) {
@@ -139,6 +142,7 @@ public struct DevicePairing: Sendable {
                 deviceToken: token
             )
             do {
+                try await beforeStoring()
                 try store.save(credential)
             } catch {
                 return .failure(.storage)

@@ -74,6 +74,13 @@ public actor SyncEngine {
         signal.fire()
     }
 
+    /// Stops, and returns once no round or project call runs.
+    public func stopAndWait() async {
+        stop()
+        await takeTurn()
+        passTurn()
+    }
+
     /// A local change is waiting: run a round now instead of at the next poll.
     public nonisolated func poke() { Task { await requestSync() } }
 
@@ -117,7 +124,7 @@ public actor SyncEngine {
     func pollIfDue() async -> SyncStatus? {
         await takeTurn()
         defer { passTurn() }
-        guard nextPollDelay == .zero else { return nil }
+        guard !Task.isCancelled, nextPollDelay == .zero else { return nil }
         return await runRound()
     }
 

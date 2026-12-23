@@ -170,3 +170,30 @@ final class Counter: @unchecked Sendable {
     var value: Int { lock.locked { count } }
     func increment() { lock.locked { count += 1 } }
 }
+
+/// When connecting asks first, as `PlanSwitchTest` of the Android app.
+struct PlanSwitchTests {
+    let old = "https://old-one.convex.site"
+
+    @Test func aMacThatNeverHadAServerTakesItsPlanToTheFirstOne() {
+        #expect(PlanSwitch.check(planServer: nil, address: "https://new-one.convex.site", tasks: 12, pending: 30) == nil)
+    }
+
+    @Test(arguments: ["https://old-one.convex.site/", "HTTPS://OLD-ONE.convex.site", "https://old-one.convex.cloud"])
+    func theSameServerAgainKeepsThePlanAndItsWaitingChanges(address: String) {
+        #expect(PlanSwitch.check(planServer: old, address: address, tasks: 5, pending: 3) == nil)
+    }
+
+    @Test func anotherServerReplacesThePlan() {
+        #expect(PlanSwitch.check(planServer: old, address: " http://10.0.2.2:3211/ ", tasks: 5, pending: 3)
+            == PlanReplace(oldServer: old, newServer: "http://10.0.2.2:3211", tasks: 5, pending: 3, projects: 0))
+        for (tasks, pending, projects) in [(1, 0, 0), (0, 1, 0), (0, 0, 1)] {
+            #expect(PlanSwitch.check(planServer: old, address: "https://new-one.convex.site", tasks: tasks, pending: pending, projects: projects) != nil)
+        }
+    }
+
+    @Test func anEmptyMacNeedsNoQuestionAndABadAddressIsLeftToPairing() {
+        #expect(PlanSwitch.check(planServer: old, address: "https://new-one.convex.site", tasks: 0, pending: 0) == nil)
+        #expect(PlanSwitch.check(planServer: old, address: "not an address", tasks: 5, pending: 0) == nil)
+    }
+}

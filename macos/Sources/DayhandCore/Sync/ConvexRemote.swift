@@ -62,7 +62,7 @@ public struct ConvexRemote: MutationSender, SnapshotSource, QueryRunner {
         let projectList: JSONValue?
         switch await query(RemoteJSON.queryProjects) {
         case .applied(let value): projectList = value
-        case .rejected(let message) where RemoteJSON.isMissingFunction(message): projectList = nil
+        case .undecided(let message) where RemoteJSON.isMissingFunction(message): projectList = nil
         case let other: return .failure(Self.feedError(other))
         }
         var snapshot = RemoteJSON.snapshot(tasks: taskList, trash: trashList, settings: settingsValue, projects: projectList)
@@ -109,22 +109,25 @@ public struct ConvexRemote: MutationSender, SnapshotSource, QueryRunner {
     }
 
     /**
-     * Only a function that ran and refused the change is final. Anything else (no answer, 5xx, a wrong address
-     * answering 404) keeps the change for a later try, so a misconfigured server never throws away the user's work.
+     * Only a function that ran and refused the change with one of the backend's codes is final. Any other answer (a
+     * paused server, a time limit, an argument it does not know, 5xx, a wrong address answering 404) keeps the change
+     * for a later try, so a server in trouble never throws away the user's work.
      */
     public static func classify(_ reply: HTTPReply) -> SendResult {
         if reply.status == 401 || reply.status == 403 { return .unauthorized }
-        guard reply.status == 200 || reply.status == udfFailed else { return .failed("HTTP \(reply.status)") }
-        guard let body = JSONValue.decode(reply.body), body.object != nil else { return .failed("unreadable answer") }
+        guard reply.status == 200 || reply.status == udfFailed else { return .undecided("HTTP \(reply.status)") }
+        guard let body = JSONValue.decode(reply.body), body.object != nil else { return .undecided("unreadable answer") }
         switch body["status"]?.string {
         case "success":
             return .applied(body["value"] ?? .object([:]))
         case "error":
-            if RemoteJSON.errorCode(body["errorData"]) == "unauthenticated" { return .unauthorized }
+            let code = RemoteJSON.errorCode(body["errorData"])
+            if code == "unauthenticated" { return .unauthorized }
             // A ConvexError carries the server's words in its data; `errorMessage` adds the request id and stack.
-            return .rejected(body["errorData"]?["message"]?.string ?? body["errorMessage"]?.string ?? "error")
+            let message = body["errorData"]?["message"]?.string ?? body["errorMessage"]?.string ?? "error"
+            return code.map(RemoteJSON.refusalCodes.contains) == true ? .rejected(message) : .undecided(message)
         default:
-            return .failed("unexpected answer")
+            return .undecided("unexpected answer")
         }
     }
 
@@ -139,7 +142,7 @@ public struct ConvexRemote: MutationSender, SnapshotSource, QueryRunner {
     private static func feedError(_ result: SendResult) -> FeedError {
         switch result {
         case .unauthorized: return .unauthorized
-        case .rejected(let message), .failed(let message): return .failed(message)
+        case .rejected(let message), .undecided(let message), .failed(let message): return .failed(message)
         case .applied: return .failed("unexpected")
         }
     }

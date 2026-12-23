@@ -92,6 +92,7 @@ final class AppModel: ObservableObject {
     var openMainWindow: (() -> Void)?
 
     private let credentials: CredentialStore
+    private let transport: HTTPTransport
     private let engineBox = EngineBox()
     /// The connected server's sync engine; nil without a pairing.
     private(set) var engine: SyncEngine?
@@ -123,6 +124,7 @@ final class AppModel: ObservableObject {
         history = TaskHistorySync(repository: repository, runner: { box.queries })
         healthSync = PlanHealthSync(repository: repository, runner: { box.queries })
         credentials = environment.credentials
+        transport = environment.transport
         defaults = environment.defaults
         let choice = environment.defaults.string(forKey: Keys.language) ?? Self.systemLanguageChoice
         let language = Self.applyLanguage(choice)
@@ -134,8 +136,8 @@ final class AppModel: ObservableObject {
         projectsExpanded = environment.defaults.object(forKey: Keys.projectsExpanded) as? Bool ?? true
         viewMode = environment.defaults.string(forKey: Keys.viewMode).flatMap(ViewMode.init) ?? .list
         observe()
-        clockTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
-            Task { @MainActor in AppModel.shared.recompute() }
+        clockTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.recompute() }
         }
         do {
             credential = try credentials.load()
@@ -489,10 +491,30 @@ final class AppModel: ObservableObject {
 
     // MARK: Server
 
-    func connect(address: String, code: String) async -> ConnectError? {
-        let pairing = DevicePairing(api: PairingAPI(), store: credentials)
+    enum ConnectOutcome: Equatable {
+        case connected
+        case failed(ConnectError)
+        /// The Mac holds the plan of another server. Nothing was sent or changed: replacing it needs the user's word.
+        case replacesPlan(PlanReplace)
+    }
+
+    /**
+     * Pairs this Mac with the server at [address]. The plan of another server is replaced only as [agreed] to (what
+     * `.replacesPlan` said): once the new server has taken the code, and before its sign-in is stored, the old session
+     * ends and the plan goes with the changes still waiting, so none of them reaches a server it was not made for.
+     */
+    func connect(address: String, code: String, agreed: PlanReplace? = nil) async -> ConnectOutcome {
+        guard let size = try? await repository.planSize() else { return .failed(.storage) }
+        let replace = PlanSwitch.check(
+            planServer: lastServerUrl, address: address, tasks: size.tasks, pending: size.pending, projects: size.projects
+        )
+        if let replace, replace != agreed { return .replacesPlan(replace) }
+        let pairing = DevicePairing(api: PairingAPI(transport: transport), store: credentials)
         let name = Host.current().localizedName ?? "Mac"
-        switch await pairing.connect(address: address, code: code, deviceName: name) {
+        let result = await pairing.connect(address: address, code: code, deviceName: name) {
+            if replace != nil { try await self.forgetPlan() }
+        }
+        switch result {
         case .success(let credential):
             defaults.set(credential.serverUrl, forKey: Keys.lastServer)
             self.credential = credential
@@ -500,12 +522,22 @@ final class AppModel: ObservableObject {
             showConnect = false
             connectPrefill = nil
             startSession(credential)
-            return nil
+            return .connected
         case .failure(let error):
-            return error
+            // The old session had ended, but the new sign-in could not be stored: the old server stays.
+            if engine == nil, let credential { startSession(credential) }
+            return .failed(error)
         }
     }
 
+    private func forgetPlan() async throws {
+        let ending = engine
+        stopSession()
+        await ending?.stopAndWait()
+        try await repository.eraseAll()
+    }
+
+    /// The server whose plan this Mac holds, also while signed out of it.
     var lastServerUrl: String? { credential?.serverUrl ?? defaults.string(forKey: Keys.lastServer) }
 
     /// Forgets the sign-in on this Mac. Tasks and waiting changes stay; `dayhand revoke <deviceId>` ends it on the server.
@@ -576,12 +608,12 @@ final class AppModel: ObservableObject {
     private func startSession(_ credential: DeviceCredential) {
         stopSession()
         let tokens = DeviceTokens(
-            serverUrl: credential.serverUrl, deviceToken: credential.deviceToken, api: PairingAPI(),
-            onRevoked: { await MainActor.run { AppModel.shared.signedOut() } }
+            serverUrl: credential.serverUrl, deviceToken: credential.deviceToken, api: PairingAPI(transport: transport),
+            onRevoked: { [weak self] in await self?.signedOut() }
         )
-        let remote = ConvexRemote(deploymentUrl: credential.convexUrl, tokens: tokens)
-        let engine = SyncEngine(repository: repository, sender: remote, source: remote, onStatus: { status in
-            Task { @MainActor in AppModel.shared.status = status }
+        let remote = ConvexRemote(deploymentUrl: credential.convexUrl, tokens: tokens, transport: transport)
+        let engine = SyncEngine(repository: repository, sender: remote, source: remote, onStatus: { [weak self] status in
+            Task { @MainActor [weak self] in self?.status = status }
         })
         self.engine = engine
         engineBox.set(engine, queries: remote)
@@ -700,6 +732,7 @@ struct AppEnvironment {
     var credentials: CredentialStore
     var notifications: Bool
     var defaults: UserDefaults
+    var transport: HTTPTransport = URLSessionTransport()
 
     /**
      * The app's own: `~/Library/Application Support/Dayhand/dayhand.sqlite` and the login Keychain. For trying the app

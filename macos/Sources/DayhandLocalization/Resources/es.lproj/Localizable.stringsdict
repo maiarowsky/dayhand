@@ -50,6 +50,22 @@
 			<string>%lld bloqueadas</string>
 		</dict>
 	</dict>
+	<key>%lld changes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@value@</string>
+		<key>value</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld cambio</string>
+			<key>other</key>
+			<string>%lld cambios</string>
+		</dict>
+	</dict>
 	<key>%lld claims ran out</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -272,6 +288,22 @@
 			<string>%lld periódica</string>
 			<key>other</key>
 			<string>%lld periódicas</string>
+		</dict>
+	</dict>
+	<key>%lld tasks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@value@</string>
+		<key>value</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld tarea</string>
+			<key>other</key>
+			<string>%lld tareas</string>
 		</dict>
 	</dict>
 	<key>%lld tasks today</key>
