@@ -27,6 +27,8 @@ Open **Dayhand** from the launcher. It asks for a server: on a computer signed i
 `dayhand pair` and type the address and code it shows, or open the `dayhand://pair?…` link it prints (the browser
 hands it to Dayhand). **Not Now, Use Dayhand Offline** keeps the tasks on this computer; **⋯ → Connect…** connects
 later and sends them. **⋯ → Disconnect** forgets the sign-in here; `dayhand revoke <device>` ends it on the server.
+The tasks and waiting changes stay here after Disconnect and still belong to that server; a code for another server
+asks before it replaces them ([Connect](../linux/README.md)).
 
 Closing the window keeps Dayhand in the tray, so reminders keep ringing. **Quit Dayhand** (tray or **⋯**) stops it.
 Without a tray, closing the window quits.
@@ -183,6 +185,9 @@ Language** picks another one at once. Quick add reads date phrases in English in
 Environment variables: `DAYHAND_DATA_DIR=<folder>` keeps the database and preferences there instead (for a second
 profile or a test), `DAYHAND_CREDENTIALS=memory` keeps the sign-in in memory only, and `DAYHAND_PALETTE=<file>` names
 a palette file.
+
+The keyring holds one sign-in for every `DAYHAND_DATA_DIR`. A folder whose plan belongs to another server does not use
+it and starts disconnected.
 
 ## Not checked
 
