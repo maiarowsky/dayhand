@@ -207,7 +207,9 @@ and the server's plan comes down.
 - Release builds of the app connect over **HTTPS only**. A server on your computer needs
   `tailscale serve` in front of it ([Phone and computer](deploy.md#phone-and-computer-tailscale)).
 - A code for **another server** than the one whose plan is on the phone first asks **Replace the plan
-  on this phone?**, with how many tasks and waiting changes would go. **Cancel** keeps everything.
+  on this phone?**, with how many tasks and waiting changes would go. **Cancel** keeps everything. If
+  the plan changes while the app is connecting, it removes nothing and stays with the previous server;
+  connect again with a new code.
 - **Disconnect** (Settings → Server) forgets the sign-in on the phone and keeps the plan. The phone
   cannot sign itself out on the server; the dialog names `dayhand revoke <deviceId>` for that.
 - When the server revokes the phone, Today and Settings say so, and Connect asks for a new code. Tasks

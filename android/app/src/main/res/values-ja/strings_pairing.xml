@@ -20,6 +20,7 @@
     <string name="connect_error_unreachable">サーバーに接続できません。アドレスを確認してもう一度お試しください。</string>
     <string name="connect_error_not_helm">このアドレスに Dayhand サーバーはありません。</string>
     <string name="connect_error_server">現在サーバーで問題が発生しています。しばらくしてからもう一度お試しください。</string>
+    <string name="connect_error_plan_changed">接続中にこの端末のプランが変更されたため、何も削除しませんでした。新しいコードでもう一度接続してください。</string>
 
     <string name="server_connected_to">%1$s に接続中</string>
     <string name="server_device">この端末：%1$s</string>

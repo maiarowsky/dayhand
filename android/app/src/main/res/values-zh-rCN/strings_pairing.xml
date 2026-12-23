@@ -20,6 +20,7 @@
     <string name="connect_error_unreachable">无法连接服务器。请检查地址后重试。</string>
     <string name="connect_error_not_helm">此地址没有 Dayhand 服务器。</string>
     <string name="connect_error_server">服务器暂时出现问题。请稍后重试。</string>
+    <string name="connect_error_plan_changed">连接期间这部手机上的计划发生了变化，因此没有移除任何内容。请使用新代码重新连接。</string>
 
     <string name="server_connected_to">已连接到 %1$s</string>
     <string name="server_device">这部手机：%1$s</string>

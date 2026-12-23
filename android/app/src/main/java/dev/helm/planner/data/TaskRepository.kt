@@ -80,6 +80,11 @@ class TaskRepository(
     /** Open while nothing is taken from the server ([applySnapshot]); [sendUnknown] and [removeUnknown] answer it. */
     val planQuestion: StateFlow<PlanQuestion?> = question.asStateFlow()
 
+    /** How often the phone was emptied for another server ([clearAll]): a feed opened before that brings the plan that went. */
+    @Volatile
+    var plansCleared = 0
+        private set
+
     fun task(localId: String): Flow<Task?> = db.tasks().observe(localId)
 
     fun pendingChangesFor(localId: String): Flow<Int> = db.outbox().observeCountFor(localId)
@@ -414,10 +419,11 @@ class TaskRepository(
             db.projects().all().filterNot { SamplePlan.isSample(it.localId) })
     }
 
-    /** Project-only plans must also be confirmed and cleared before changing owners. */
-    suspend fun planSize(): PlanSize = db.withTransaction {
-        PlanSize(db.tasks().all().count { !SamplePlan.isSample(it.localId) }, db.outbox().count(),
-            db.projects().all().count { !SamplePlan.isSample(it.localId) })
+    /** The plan without the sample one. Project-only plans must also be confirmed and cleared before changing owners. */
+    suspend fun planMark(): PlanMark = db.withTransaction {
+        PlanMark(db.tasks().all().map { it.localId }.filterNot(SamplePlan::isSample).toSet(),
+            db.projects().all().map { it.localId }.filterNot(SamplePlan::isSample).toSet(),
+            db.outbox().count(), db.outbox().lastSeq())
     }
 
     /**
@@ -569,10 +575,23 @@ class TaskRepository(
     }
 
     /**
+     * Clears what must not reach the server that took the phone's code, before the sign-in is stored: the sample plan
+     * and [replaced], the plan of another server. Returns false with nothing changed when that plan is no longer the
+     * same: what was added since must neither go unasked nor reach the new server.
+     */
+    suspend fun clearBeforeSignIn(replaced: PlanMark?): Boolean = db.withTransaction {
+        if (replaced != null && planMark() != replaced) return@withTransaction false
+        removeSample()
+        if (replaced != null) clearAll()
+        true
+    }
+
+    /**
      * Empties the phone: tasks, history and waiting changes. Used before the phone pairs with another server, so
      * the plan and the unsent changes of the old one cannot reach the new one.
      */
     suspend fun clearAll() = db.withTransaction {
+        plansCleared++
         db.outbox().deleteAll()
         db.events().deleteAll()
         db.tasks().deleteAll()
@@ -581,9 +600,10 @@ class TaskRepository(
 
     /**
      * Writes a server snapshot into Room (see [SnapshotMerger]). Returns false with nothing written when the server
-     * knows none of the tasks the phone has from a server ([planQuestion] opens), or did not say whether it does.
+     * knows none of the tasks the phone has from a server ([planQuestion] opens), or did not say whether it does, or
+     * when the phone was emptied since the snapshot's feed opened, at [cleared] of [plansCleared].
      */
-    suspend fun applySnapshot(snapshot: RemoteEvent.Snapshot): Boolean {
+    suspend fun applySnapshot(snapshot: RemoteEvent.Snapshot, cleared: Int = plansCleared): Boolean {
         val local = db.tasks().all()
         val asked = question.value?.serverIds.orEmpty()
         // Still the same answer: no need to look every task up again for each change on that server.
@@ -597,7 +617,8 @@ class TaskRepository(
             }
             MissingTasks.Plan.UNSURE -> return false
         }
-        db.withTransaction {
+        return db.withTransaction {
+            if (plansCleared != cleared) return@withTransaction false
             deleteByServerId(missing.unknown) // Purged: the server has the plan, but not these.
             val pending = db.outbox().all()
             snapshot.projects?.let { remote ->
@@ -612,8 +633,8 @@ class TaskRepository(
                 db.tasks().delete(deletes)
                 db.events().deleteOrphans()
             }
+            true
         }
-        return true
     }
 
     private suspend fun edit(

@@ -469,9 +469,13 @@ waits (WorkManager finds no server and stops). Nothing leaves the phone.
   many changes would never be sent, and how to keep them (a backup, or connecting to the old
   server). A plan containing only projects also requires this confirmation. **Replace and connect**
   empties the phone (tasks, projects, history, outbox) before the new sign-in is stored, so nothing of the
-  old plan reaches the new server; **Cancel** leaves everything as it was. A phone that never had
-  a server needs no question. (One deployment has one owner, so another account is another
-  address; `auth/PlanSwitch.kt`.)
+  old plan reaches the new server; **Cancel** leaves everything as it was. Once the new server took the
+  code, the plan is read again in the transaction that empties the phone. When a task or project came or
+  went, or the phone queued or sent a change in the meantime, nothing is removed or stored, the phone stays
+  with the old server and the form asks for a new code. This also covers an empty plan, which raises no
+  question. Edits that are only on the old server (made elsewhere, or to a project) do not count: they stay
+  there. A phone that never had a server needs no question. (One deployment has one owner, so another
+  account is another address; `auth/PlanSwitch.kt`.)
 
 ## Backups
 

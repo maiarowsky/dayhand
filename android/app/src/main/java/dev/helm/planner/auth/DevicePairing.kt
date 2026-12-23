@@ -14,6 +14,9 @@ enum class ConnectError {
     UNREACHABLE,
     NOT_HELM,
     SERVER_ERROR,
+
+    /** The plan on the phone is no longer the one to be replaced. The server took the code, so it needs a new one. */
+    PLAN_CHANGED,
 }
 
 sealed interface ConnectOutcome {
@@ -24,12 +27,12 @@ sealed interface ConnectOutcome {
 /**
  * Pairs this phone with a server: checks the input, exchanges the one-time code for a device
  * token (`POST /auth/pair`) and stores it through [save]. Nothing is stored unless the server
- * accepted the code.
+ * accepted the code, or when [save] returns false because the plan on the phone changed meanwhile.
  */
 class DevicePairing(
     private val api: PairingApi,
     private val isOnline: suspend () -> Boolean,
-    private val save: suspend (convexUrl: String, device: Credential.Device) -> Unit,
+    private val save: suspend (convexUrl: String, device: Credential.Device) -> Boolean,
 ) {
     suspend fun connect(address: String, code: String, deviceName: String): ConnectOutcome {
         val serverUrl = PairingInput.normalizeServerUrl(address) ?: return failed(ConnectError.BAD_ADDRESS)
@@ -38,8 +41,8 @@ class DevicePairing(
         return when (val result = api.pair(serverUrl, normalizedCode, deviceLabel(deviceName))) {
             is PairResult.Paired -> {
                 val device = Credential.Device(serverUrl, result.deviceId, result.deviceName, result.deviceToken)
-                save(PairingInput.reachableConvexUrl(result.convexUrl, serverUrl), device)
-                ConnectOutcome.Connected
+                val saved = save(PairingInput.reachableConvexUrl(result.convexUrl, serverUrl), device)
+                if (saved) ConnectOutcome.Connected else failed(ConnectError.PLAN_CHANGED)
             }
             PairResult.InvalidCode -> failed(ConnectError.INVALID_CODE)
             is PairResult.RateLimited -> ConnectOutcome.Failed(ConnectError.RATE_LIMITED, result.retryAfterSeconds)

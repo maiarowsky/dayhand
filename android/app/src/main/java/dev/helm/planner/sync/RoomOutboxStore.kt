@@ -79,7 +79,8 @@ class RoomOutboxStore(private val db: HelmDatabase) : OutboxStore {
         }
     }
 
-    override suspend fun dropRepeatProof(op: OutboxOp) = db.outbox().upsert(op.copy(
+    /** The phone may have been emptied for another server before this one refused: the change must not come back then. */
+    override suspend fun dropRepeatProof(op: OutboxOp) = db.outbox().update(op.copy(
         argsJson = JsonObject(Json.parseToJsonElement(op.argsJson).jsonObject - OutboxProcessor.REPEAT_PROOF_KEYS).toString()))
 
     override suspend fun reject(op: OutboxOp, reason: String) = db.withTransaction {

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -75,6 +76,10 @@ interface OutboxDao {
     @Upsert
     suspend fun upsert(op: OutboxOp)
 
+    /** Unlike [upsert], leaves out a change that is no longer queued. */
+    @Update
+    suspend fun update(op: OutboxOp)
+
     /**
      * The change to send next, leaving out [skip]: the oldest one, and stuck ones after all others, the least tried
      * first. A change waits for every earlier one of its task, or of its kind when it belongs to no task (settings).
@@ -107,6 +112,10 @@ interface OutboxDao {
 
     @Query("SELECT COUNT(*) FROM outbox")
     suspend fun count(): Int
+
+    /** Number of the last change ever queued, also one that was sent since; null before the first. */
+    @Query("SELECT seq FROM sqlite_sequence WHERE name = 'outbox'")
+    suspend fun lastSeq(): Long?
 
     @Query("SELECT COUNT(*) FROM outbox WHERE mutation = :mutation")
     suspend fun countFor(mutation: String): Int

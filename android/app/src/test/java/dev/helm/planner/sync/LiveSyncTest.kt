@@ -11,13 +11,18 @@ import dev.helm.planner.data.remote.RemoteJson
 import dev.helm.planner.data.remote.TaskFeed
 import dev.helm.planner.settings.Credential
 import dev.helm.planner.settings.SettingsStore
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -38,11 +43,17 @@ class LiveSyncTest {
     private val live = LiveSync(settings, repository) { _, _ -> OneSnapshot() }
     @After fun close() = db.close()
 
+    /** Snapshots the open feed still brings, each with what to complete once it was taken. */
+    private val later = Channel<Pair<RemoteEvent, CompletableDeferred<Unit>>>()
+
     /** Like the subscription of the app: silent after the first snapshot while nothing changes on the server. */
     private inner class OneSnapshot : TaskFeed {
         override fun events(): Flow<RemoteEvent> = flow {
             emit(server.snapshot())
-            awaitCancellation()
+            for ((event, taken) in later) {
+                emit(event)
+                taken.complete(Unit)
+            }
         }
     }
 
@@ -76,6 +87,22 @@ class LiveSyncTest {
         repository.removeUnknown()
         live.restart()
         settings.settings.first { it.serverTimezone == "Asia/Tokyo" }
+        assertEquals(listOf("On the new server"), titles())
+    }
+
+    @Test fun aLateSnapshotOfTheOldServerDoesNotBringItsPlanBack() = connected {
+        val late = server.snapshot()
+        server = FakeBackend("b").apply { make("On the new server") }
+        // Between the two servers: the phone is empty, and the new sign-in is not stored yet.
+        repository.clearAll()
+        val taken = CompletableDeferred<Unit>()
+        later.send(late to taken)
+        withContext(Dispatchers.Default) { withTimeoutOrNull(1_000) { taken.await() } } // Real time, enough to write it.
+        settings.saveDevice("http://new-server", Credential.Device("http://new-server", "device", "Phone", "token"))
+        combine(db.tasks().observeAll(), repository.planQuestion) { tasks, question ->
+            question != null || tasks.any { it.title == "On the new server" }
+        }.first { it }
+        assertNull(repository.planQuestion.value)
         assertEquals(listOf("On the new server"), titles())
     }
 

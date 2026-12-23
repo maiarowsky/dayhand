@@ -48,15 +48,17 @@ class LiveSync(
 
     private suspend fun follow(backend: BackendConfig) = coroutineScope {
         _state.value = FeedState.CONNECTING
+        val cleared = repository.plansCleared
         feedFor(backend, this).events().collect { event ->
             when (event) {
-                is RemoteEvent.Snapshot -> if (repository.applySnapshot(event)) {
+                is RemoteEvent.Snapshot -> if (repository.applySnapshot(event, cleared)) {
                     settings.applyServer(event, keepLocalChanges = repository.hasPendingSettingsChange())
                     _state.value = FeedState.SYNCED
                 } else if (repository.planQuestion.value != null) {
                     _state.value = FeedState.SYNCED
                 } else {
-                    // The server did not say whether it knows the tasks on the phone: ask it again.
+                    // The server did not say whether it knows the tasks on the phone: ask it again. (Or the phone was just
+                    // emptied for another server, whose feed takes over.)
                     _state.value = FeedState.ERROR
                     delay(RECHECK_MS)
                     restart()

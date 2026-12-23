@@ -197,6 +197,25 @@ class ProjectRepositoryTest {
         assertNotNull(db.tasks().byLocalId(child.localId)?.serverId)
     }
 
+    @Test fun aRefusedProofBringsNoOccurrenceBackOnceThePhoneWasEmptied() = runBlocking {
+        val p = project()
+        db.projects().upsert(listOf(p))
+        val parent = repository.add("Repeat", "2026-10-23", null, null, p.localId)
+        repository.setRepeat(parent.localId, RepeatRule(RepeatEvery.DAY))
+        repository.complete(parent.localId)
+        val sent = mutableListOf<JsonObject>()
+        val sender = MutationSender { _, args ->
+            sent += args
+            if ("repeatedFrom" in args) {
+                repository.clearAll() // The phone goes to another server while this one answers.
+                SendResult.Rejected("Parent completion moved elsewhere", "invalid_argument")
+            } else SendResult.Applied(buildJsonObject { put("id", "parent") })
+        }
+        OutboxProcessor(RoomOutboxStore(db), sender, queries = projectsQuery(p.localId to false)).drain()
+        assertTrue("nothing is sent after the refusal", "repeatedFrom" in sent.last())
+        assertTrue(db.outbox().all().isEmpty())
+    }
+
     @Test fun occurrenceOfARefusedParentIsSentAsAnOrdinaryTask() = runBlocking {
         val p = project()
         db.projects().upsert(listOf(p))
@@ -254,13 +273,13 @@ class ProjectRepositoryTest {
 
     @Test fun projectOnlyPlanRequiresOwnerReplacementAndClearAllRemovesItsNotes() = runBlocking {
         db.projects().upsert(listOf(project().copy(note = "Private old owner")))
-        val size = repository.planSize()
+        val size = repository.planMark().size
         assertEquals(PlanSize(0, 0, 1), size)
         val replacement = PlanSwitch.check("https://old.convex.site", "https://new.convex.site", size.tasks, size.pending, size.projects)
         assertNotNull(replacement)
         assertEquals(1, replacement?.projects)
         repository.clearAll()
-        assertEquals(PlanSize(0, 0, 0), repository.planSize())
+        assertEquals(PlanSize(0, 0, 0), repository.planMark().size)
         assertTrue(repository.backupSnapshot().projects.isEmpty())
     }
 

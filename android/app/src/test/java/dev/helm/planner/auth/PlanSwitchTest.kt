@@ -35,6 +35,13 @@ class PlanSwitchTest {
     }
 
     @Test
+    fun anEmptyPlanStillBelongsToItsServer() {
+        assertEquals(old to "https://new-one.convex.site", PlanSwitch.otherServer(old, " https://new-one.convex.site/ "))
+        assertNull(PlanSwitch.otherServer(old, "https://old-one.convex.cloud"))
+        assertNull(PlanSwitch.otherServer(null, "https://new-one.convex.site"))
+    }
+
+    @Test
     fun aBadAddressIsLeftToPairing() {
         assertNull(PlanSwitch.check(old, "not an address", tasks = 5, pending = 0))
     }
