@@ -430,11 +430,16 @@ Convex subscription (app:listAll, app:listTrash, app:listProjects, app:getSettin
   server** adds the tasks there with their projects. Each keeps its client id, or takes its old server
   id as one, so another phone with the same plan finds it there instead of adding it again; numbers,
   history, proof, claims and dependencies stay behind, and a done task counts as done on the day it is
-  sent. **Remove from this phone** asks once more, then the server's plan comes down. One task the phone
-  had from this server is enough for it to be the same plan (`sync/MissingTasks.kt`): then a task it does
-  not have was purged and goes. A task the phone only sent and never saw in a snapshot went to another
-  server that answered meanwhile, and is sent again. Tasks never sent and tasks in the trash raise no
-  question, and a server that does not say whether it has a task is asked again later.
+  sent. **Remove from this phone** asks once more, then the server's plan comes down. One task the
+  phone had from this server is enough for it to be the same plan (`sync/MissingTasks.kt`): then a
+  task it does not have goes without a question, with the changes waiting for it. Usually it was
+  purged. Known limit: when a server is deliberately put back to an older copy of its data, the tasks
+  newer than that copy go the same way. Before doing that, save a backup in the app and keep the phone
+  off the network until the newer data are back on the server. If they will not be, let the phone sync
+  and then restore the backup: it adds the tasks the phone no longer has ([Backups](#backups)). A task
+  the phone only sent and never saw in a snapshot went to another server that answered meanwhile, and
+  is sent again. Tasks never sent and tasks in the trash raise no question, and a server that does not
+  say whether it has a task is asked again later.
 - **History** (`app:getTask`) is read over HTTP when a task's details open and whenever a newer
   server copy of it arrives, and cached in Room (`task_events`), so it shows offline too.
   Changes still in the outbox are counted under it; they join the history once sent.
