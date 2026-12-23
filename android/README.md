@@ -432,7 +432,9 @@ Convex subscription (app:listAll, app:listTrash, app:listProjects, app:getSettin
   history, proof, claims and dependencies stay behind, and a done task counts as done on the day it is
   sent. **Remove from this phone** asks once more, then the server's plan comes down. One task the
   phone had from this server is enough for it to be the same plan (`sync/MissingTasks.kt`); one listed only
-  in the trash counts once `app:getTask` confirms it, as that list may be older than the active one. Then a
+  in the trash counts once `app:getTask` confirms it, as that list may be older than the active one. The
+  active list may be the older one too, so before a task goes, `app:getTask` has to confirm a listed
+  active task; otherwise the app asks the server about every task. On the same plan, a
   task it does not have goes without a question, with the changes waiting for it. Usually it was
   purged. Known limit: when a server is deliberately put back to an older copy of its data, the tasks
   newer than that copy go the same way. Before doing that, save a backup in the app and keep the phone

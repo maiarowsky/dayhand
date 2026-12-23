@@ -157,6 +157,26 @@ class UnknownPlanTest {
         assertEquals("the trash goes along", listOf("Pay the rent today", "Thrown away", "Water the plants"), server.titles.sorted())
     }
 
+    /** The other way round: the first snapshot after a change can hold the old active tasks and the new, empty trash. */
+    @Test fun theOldActiveTasksDoNotSpeakForAnEmptiedServer() = runBlocking {
+        server.make("Water the plants")
+        server.make("Pay the rent")
+        server.make("Thrown away", buildJsonObject { put("deletedAt", 5) })
+        receive()
+        val oldActive = server.snapshot().tasks.filter { it.deletedAt == null }
+
+        server = FakeBackend("b")
+        repository.applySnapshot(server.snapshot().copy(tasks = oldActive))
+        assertEquals(listOf("Pay the rent", "Thrown away", "Water the plants"), titles())
+
+        receive()
+        assertEquals(listOf("Pay the rent", "Thrown away", "Water the plants"), titles())
+        assertEquals(2, asked)
+        repository.sendUnknown()
+        repeat(2) { sync() }
+        assertEquals("the trash goes along", listOf("Pay the rent", "Thrown away", "Water the plants"), server.titles.sorted())
+    }
+
     @Test fun aTaskTheServerStillHasInTheTrashIsEnoughForTheSamePlan() = runBlocking {
         val gone = server.make("Gone")
         server.make("Thrown away", buildJsonObject { put("deletedAt", 5) })

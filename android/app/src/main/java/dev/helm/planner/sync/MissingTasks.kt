@@ -44,7 +44,10 @@ object MissingTasks {
      * another deployment), is gone. One with no answer (offline, a server hiccup) stays until a later snapshot.
      * The trash of a snapshot may be older than its active list, so it is no proof of the plan: when active tasks are
      * missing and no listed active one proves it, the server is asked about the tasks in the trash too.
-     * Without [queries] (the phone was disconnected meanwhile) nobody can answer, so only tasks in the trash go.
+     * The active list may be the older one as well: before a task goes, the server has to confirm a listed active task.
+     * If it does not, the lists prove nothing and it is asked about every task.
+     * Without [queries] (the phone was disconnected meanwhile) nobody can answer, so tasks go only when all on the phone
+     * are in the trash.
      */
     suspend fun check(local: List<Task>, remote: List<RemoteTask>, queries: suspend () -> QueryRunner?): Check {
         val active = remote.filter { it.deletedAt == null }
@@ -70,6 +73,8 @@ object MissingTasks {
                 is TaskLookup.NoAnswer -> keep += task.localId
             }
         }
+        val listed = active.firstOrNull()?.id
+        if (unknown.isNotEmpty() && listed != null && runner?.lookUp(listed) !is TaskLookup.Found) return check(local, emptyList(), queries)
         // The trash empties itself on the server, so tasks in it say nothing about the plan.
         val atRisk = missing.any { !it.inTrash && (it.serverId in unknown || it.localId in keep) }
         val onlySent = missing.filter { it.serverId in unknown && !cameFromServer(it) }.mapNotNullTo(HashSet()) { it.serverId }
