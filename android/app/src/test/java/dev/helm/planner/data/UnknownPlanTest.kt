@@ -136,6 +136,37 @@ class UnknownPlanTest {
         assertNull(asked)
     }
 
+    /** The feed reads the two lists apart, so the first snapshot after a change can hold the old trash. */
+    @Test fun theOldTrashDoesNotSpeakForAnEmptiedServer() = runBlocking {
+        server.make("Water the plants")
+        server.make("Pay the rent")
+        server.make("Thrown away", buildJsonObject { put("deletedAt", 5) })
+        receive()
+        val oldTrash = server.snapshot().tasks.filter { it.deletedAt != null }
+        repository.rename(idOf("Pay the rent"), "Pay the rent today")
+
+        server = FakeBackend("b")
+        repository.applySnapshot(server.snapshot().copy(tasks = oldTrash))
+        assertEquals(listOf("Pay the rent today", "Thrown away", "Water the plants"), titles())
+        assertEquals(listOf(Mutations.UPDATE), db.outbox().all().map { it.mutation })
+        assertEquals(2, asked)
+
+        receive()
+        repository.sendUnknown()
+        repeat(2) { sync() }
+        assertEquals("the trash goes along", listOf("Pay the rent today", "Thrown away", "Water the plants"), server.titles.sorted())
+    }
+
+    @Test fun aTaskTheServerStillHasInTheTrashIsEnoughForTheSamePlan() = runBlocking {
+        val gone = server.make("Gone")
+        server.make("Thrown away", buildJsonObject { put("deletedAt", 5) })
+        receive()
+        server.purge(gone)
+        receive()
+        assertEquals(listOf("Thrown away"), titles())
+        assertNull(asked)
+    }
+
     @Test fun aServerThatDoesNotSayWhatItKnowsRemovesNothingAndAsksLater() = runBlocking {
         server.make("Water the plants")
         receive()

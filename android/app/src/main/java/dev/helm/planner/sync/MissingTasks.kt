@@ -42,17 +42,21 @@ object MissingTasks {
     /**
      * Every missing task the server answers "not found" for, or whose id it does not take for a task id (an id of
      * another deployment), is gone. One with no answer (offline, a server hiccup) stays until a later snapshot.
+     * The trash of a snapshot may be older than its active list, so it is no proof of the plan: when active tasks are
+     * missing and no listed active one proves it, the server is asked about the tasks in the trash too.
      * Without [queries] (the phone was disconnected meanwhile) nobody can answer, so only tasks in the trash go.
      */
     suspend fun check(local: List<Task>, remote: List<RemoteTask>, queries: suspend () -> QueryRunner?): Check {
-        val missing = of(local, remote)
-        if (missing.isEmpty()) return Check()
+        val active = remote.filter { it.deletedAt == null }
+        val ids = active.mapTo(HashSet()) { it.id }
+        var samePlan = local.any { it.serverId in ids && cameFromServer(it) }
+        val unlisted = of(local, remote)
+        if (unlisted.isEmpty()) return Check()
+        val missing = if (samePlan || unlisted.all { it.inTrash }) unlisted else of(local, active)
         val runner = queries()
         val found = mutableListOf<RemoteTask>()
         val keep = mutableSetOf<String>()
         val unknown = mutableSetOf<String>()
-        val ids = remote.mapTo(HashSet()) { it.id }
-        var samePlan = local.any { it.serverId in ids && cameFromServer(it) }
         for (task in missing) {
             val id = requireNotNull(task.serverId)
             val answer = runner?.lookUp(id)

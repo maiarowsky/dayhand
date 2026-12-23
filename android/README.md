@@ -431,7 +431,8 @@ Convex subscription (app:listAll, app:listTrash, app:listProjects, app:getSettin
   id as one, so another phone with the same plan finds it there instead of adding it again; numbers,
   history, proof, claims and dependencies stay behind, and a done task counts as done on the day it is
   sent. **Remove from this phone** asks once more, then the server's plan comes down. One task the
-  phone had from this server is enough for it to be the same plan (`sync/MissingTasks.kt`): then a
+  phone had from this server is enough for it to be the same plan (`sync/MissingTasks.kt`); one listed only
+  in the trash counts once `app:getTask` confirms it, as that list may be older than the active one. Then a
   task it does not have goes without a question, with the changes waiting for it. Usually it was
   purged. Known limit: when a server is deliberately put back to an older copy of its data, the tasks
   newer than that copy go the same way. Before doing that, save a backup in the app and keep the phone
