@@ -209,10 +209,19 @@ private:
     void stopSession();
     void signedOut();
     void showAlert(const QString &text);
-    /// Exchanges [code] for a sign-in and stores it; with [replace] the plan is cleared in between.
-    void pair(const QString &address, const QString &code, bool replace);
-    /// Ends the session and clears the plan and the waiting changes, once another server has [accepted] the code.
-    ConnectResult clearPlan(const ConnectResult &accepted);
+    /// How much is on this computer. Every change made here adds one that waits, so while no session runs an equal
+    /// size means that nothing was changed.
+    struct PlanSize {
+        qint64 tasks = 0;
+        qint64 pending = 0;
+
+        bool operator==(const PlanSize &) const = default;
+    };
+    /// Exchanges [code] for a sign-in and stores it. For another server than the plan's the session has ended, and
+    /// the plan, still as [agreed], is cleared in between.
+    void pair(const QString &address, const QString &code, const std::optional<PlanSize> &agreed);
+    /// Clears the plan and the waiting changes once another server has [accepted] the code, if they are as [agreed].
+    ConnectResult clearPlan(const ConnectResult &accepted, const PlanSize &agreed);
     void finishConnect(const ConnectResult &result);
 
     AppEnvironment environment;

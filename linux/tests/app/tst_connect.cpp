@@ -78,6 +78,9 @@ public:
         return out;
     }
 
+    /// Runs on the server's thread when a code has arrived, before it is answered.
+    std::function<void()> whilePairing;
+
 protected:
     void run() override
     {
@@ -122,6 +125,8 @@ private:
         if (body.size() < length)
             return;
         const QUrl path(QString::fromLatin1(lines.first().split(' ').value(1)));
+        if (path.path() == u"/auth/pair" && whilePairing)
+            whilePairing();
         HttpReply reply;
         {
             const QMutexLocker locker(&mutex);
@@ -278,6 +283,15 @@ private:
         QCOMPARE(computer.app->pendingCount(), 1);
     }
 
+    /// [title] is added on [computer] while [server] has the code and has not answered yet.
+    static void addWhilePairing(LocalServer &server, Computer &computer, const QString &title)
+    {
+        server.whilePairing = [&computer, title] {
+            QMetaObject::invokeMethod(computer.app.get(), [&computer, title] { computer.app->quickAdd(title); },
+                                      Qt::BlockingQueuedConnection);
+        };
+    }
+
     /// Long enough for a request that must not be made.
     static void giveItTime() { QTest::qWait(300); }
 
@@ -396,6 +410,42 @@ private slots:
         QCOMPARE(computer.agree(), QString());
         QTRY_COMPARE(other.titles(), QStringList{u"Read a book"_s});
         QCOMPARE(home.titles(), (QStringList{onServer, notSent}));
+    }
+
+    void aTaskAddedAfterTheYesWhileTheCodeIsExchangedStopsTheChange()
+    {
+        LocalServer home;
+        LocalServer other;
+        Computer computer;
+        waitForHome(computer, home);
+        if (QTest::currentTestFailed())
+            return;
+        addWhilePairing(other, computer, u"Read a book"_s);
+        computer.app->connectServer(other.url(), FakeServer::pairingCode);
+        QCOMPARE(computer.agree(), DevicePairing::message(ConnectError::PlanChanged, std::nullopt));
+        QCOMPARE(computer.titles(), (QStringList{notSent, u"Read a book"_s, onServer}));
+        QCOMPARE(computer.app->pendingCount(), 2);
+        QCOMPARE(computer.app->serverUrl(), home.url());
+        QCOMPARE(computer.keyring->credential->serverUrl, home.url());
+        home.setOffline(false);
+        computer.app->syncNow();
+        QTRY_COMPARE(home.titles(), (QStringList{onServer, notSent, u"Read a book"_s}));
+        QCOMPARE(other.changes(), QStringList());
+    }
+
+    void aTaskAddedToAnEmptyPlanWhileTheCodeIsExchangedStaysWithItsServer()
+    {
+        LocalServer home;
+        LocalServer other;
+        Computer computer;
+        QCOMPARE(computer.connectTo(home.url()), QString());
+        addWhilePairing(other, computer, notSent);
+        QCOMPARE(computer.connectTo(other.url()), DevicePairing::message(ConnectError::PlanChanged, std::nullopt));
+        QCOMPARE(computer.app->serverUrl(), home.url());
+        QCOMPARE(computer.keyring->credential->serverUrl, home.url());
+        QTRY_COMPARE(home.titles(), QStringList{notSent});
+        QCOMPARE(computer.titles(), QStringList{notSent});
+        QCOMPARE(other.changes(), QStringList());
     }
 
     void theSameServerIsNotAskedAboutAndGetsWhatWaits()

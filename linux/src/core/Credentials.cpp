@@ -122,6 +122,9 @@ QString message(ConnectError error, std::optional<int> retryAfterSeconds)
     case ConnectError::NotCleared:
         return Texts::tr("The plan on this computer could not be cleared, so Dayhand did not connect. "
                          "The plan stays as it was.");
+    case ConnectError::PlanChanged:
+        return Texts::tr("The plan on this computer changed while connecting, so nothing was cleared. "
+                         "Connect again with a new code.");
     case ConnectError::Storage:
         return Texts::tr("The sign-in could not be saved in the keyring "
                          "(is a Secret Service such as gnome-keyring running?).");

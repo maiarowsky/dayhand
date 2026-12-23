@@ -79,6 +79,10 @@
         <translation>Nie udało się wyczyścić planu na tym komputerze, więc Dayhand się nie połączył. Plan został bez zmian.</translation>
     </message>
     <message>
+        <source>The plan on this computer changed while connecting, so nothing was cleared. Connect again with a new code.</source>
+        <translation>Plan na tym komputerze zmienił się podczas łączenia, więc nic nie wyczyszczono. Połącz się ponownie z nowym kodem.</translation>
+    </message>
+    <message>
         <source>The sign-in could not be saved in the keyring (is a Secret Service such as gnome-keyring running?).</source>
         <translation>Nie udało się zapisać logowania w pęku kluczy (czy działa Secret Service, np. gnome-keyring?).</translation>
     </message>

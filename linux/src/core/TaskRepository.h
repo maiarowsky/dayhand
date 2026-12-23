@@ -94,7 +94,8 @@ public:
     void acknowledge(const OutboxOp &op, const QJsonValue &value);
     /// The server refused [op] for good: forget it and let the next snapshot repair the row.
     void reject(const OutboxOp &op);
-    void recordFailure(const OutboxOp &op, const QString &reason) { db.recordFailure(op.seq, reason); }
+    /// [op] stays for a later try. The server may have applied it all the same (a lost answer).
+    void recordFailure(const OutboxOp &op, const QString &reason);
 
 private:
     using Change = std::function<void(TaskItem &, qint64)>;

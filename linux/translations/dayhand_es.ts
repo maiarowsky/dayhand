@@ -77,6 +77,10 @@
         <translation>No se pudo borrar el plan de este ordenador, así que Dayhand no se conectó. El plan sigue como estaba.</translation>
     </message>
     <message>
+        <source>The plan on this computer changed while connecting, so nothing was cleared. Connect again with a new code.</source>
+        <translation>El plan de este ordenador cambió durante la conexión, así que no se borró nada. Conéctate de nuevo con un código nuevo.</translation>
+    </message>
+    <message>
         <source>The sign-in could not be saved in the keyring (is a Secret Service such as gnome-keyring running?).</source>
         <translation>No se pudo guardar la sesión en el llavero (¿hay un Secret Service como gnome-keyring en marcha?).</translation>
     </message>

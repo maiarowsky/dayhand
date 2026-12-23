@@ -505,7 +505,13 @@ void AppModel::connectServer(const QString &address, const QString &code)
         emit replaceQuestionChanged();
         return;
     }
-    pair(address, code, false);
+    std::optional<PlanSize> agreed;
+    if (PlanSwitch::otherServer(serverUrl(), address)) {
+        // The old session would bring its plan back, or send on what is added while the code is exchanged.
+        stopSession();
+        agreed = PlanSize{};
+    }
+    pair(address, code, agreed);
 }
 
 QString AppModel::replaceQuestion() const
@@ -529,7 +535,10 @@ void AppModel::confirmReplace()
         return;
     const Asked agreed = *std::exchange(asked, std::nullopt);
     emit replaceQuestionChanged();
-    pair(agreed.plan.newServer, agreed.code, true);
+    // Ended first: the old session would send the changes on, or bring its plan back.
+    stopSession();
+    reload();
+    pair(agreed.plan.newServer, agreed.code, PlanSize{allTasks.size(), pending});
 }
 
 void AppModel::cancelReplace()
@@ -540,7 +549,7 @@ void AppModel::cancelReplace()
     emit replaceQuestionChanged();
 }
 
-void AppModel::pair(const QString &address, const QString &code, bool replace)
+void AppModel::pair(const QString &address, const QString &code, const std::optional<PlanSize> &agreed)
 {
     connectInFlight = true;
     emit connectingChanged();
@@ -550,18 +559,18 @@ void AppModel::pair(const QString &address, const QString &code, bool replace)
     QtConcurrent::run([address, code, name = environment.deviceName] {
         NetworkTransport transport;
         return DevicePairing::exchange(PairingApi(transport), address, code, name);
-    }).then(this, [this, replace](const ConnectResult &result) {
-        return replace && result.credential ? clearPlan(result) : result;
+    }).then(this, [this, agreed](const ConnectResult &result) {
+        return agreed && result.credential ? clearPlan(result, *agreed) : result;
     }).then(QtFuture::Launch::Async, [store](const ConnectResult &result) {
         return DevicePairing::save(*store, result);
     }).then(this, [this](const ConnectResult &result) { finishConnect(result); });
 }
 
-ConnectResult AppModel::clearPlan(const ConnectResult &accepted)
+ConnectResult AppModel::clearPlan(const ConnectResult &accepted, const PlanSize &agreed)
 {
-    // Ended first: the old session would send the changes on, or bring its plan back.
-    stopSession();
     try {
+        if (PlanSize{repository->allTasks().size(), repository->pendingCount()} != agreed)
+            return {ConnectError::PlanChanged, {}, {}};
         repository->eraseAll();
     } catch (const StoreError &) {
         return {ConnectError::NotCleared, {}, {}};
@@ -577,7 +586,7 @@ void AppModel::finishConnect(const ConnectResult &result)
     connectInFlight = false;
     emit connectingChanged();
     if (result.error != ConnectError::None || !result.credential) {
-        // The previous connection goes on, also when its session was already ended to clear the plan.
+        // The previous connection goes on, also when its session was already ended for another server.
         if (credential && !worker)
             startSession(*credential);
         emit connectFinished(DevicePairing::message(result.error, result.retryAfterSeconds));

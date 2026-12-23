@@ -318,10 +318,19 @@ void TaskRepository::acknowledge(const OutboxOp &op, const QJsonValue &value)
     transaction.commit();
 }
 
+void TaskRepository::recordFailure(const OutboxOp &op, const QString &reason)
+{
+    Transaction transaction(db);
+    db.recordFailure(op.seq, reason);
+    if (op.mutation == Mutations::setNow)
+        overtakeNow(op.seq);
+    transaction.commit();
+}
+
 void TaskRepository::overtakeNow(qint64 seq)
 {
     for (OutboxOp op : db.pendingOps()) {
-        if (op.mutation != Mutations::setNow || op.seq > seq)
+        if (op.mutation != Mutations::setNow || op.seq >= seq)
             continue;
         if (!op.taskLocalId) {
             db.removeOp(op.seq);

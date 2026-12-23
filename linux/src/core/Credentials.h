@@ -83,6 +83,8 @@ enum class ConnectError {
     ServerError,
     /// The plan of the previous server could not be cleared.
     NotCleared,
+    /// The plan changed after the user agreed to replace it, or while it was thought empty.
+    PlanChanged,
     Storage,
 };
 

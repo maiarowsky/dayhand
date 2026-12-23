@@ -615,6 +615,44 @@ private slots:
         QVERIFY(repo.task(next)->isNow);
     }
 
+    void theLastNowStaysWhenItsAnswerIsLostAfterAnOlderOneFailed_data()
+    {
+        QTest::addColumn<bool>("olderClears");
+        QTest::newRow("older task") << false;
+        QTest::newRow("older no task") << true;
+    }
+
+    void theLastNowStaysWhenItsAnswerIsLostAfterAnOlderOneFailed()
+    {
+        QFETCH(const bool, olderClears);
+        World w;
+        TaskRepository &repo = w.local.repo;
+        const QString older = w.server.addElsewhere(u"Older"_s);
+        const QString last = w.server.addElsewhere(u"Last"_s);
+        w.engine.round();
+        if (olderClears)
+            repo.clearNow();
+        else
+            repo.setNow(older);
+        repo.setNow(last);
+        w.server.breakdown = [last](const QString &function, const QJsonObject &args) {
+            const bool breaks = function == Mutations::setNow && args[u"taskId"].toString() != last;
+            return breaks ? std::optional<HttpReply>(FakeServer::errorWithoutCode()) : std::nullopt;
+        };
+        w.server.loseNextAnswer = true;
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Offline);
+        QVERIFY(!w.server.loseNextAnswer);
+        QVERIFY((*w.server.taskTitled(u"Last"_s))[u"isNow"].toBool());
+
+        w.server.breakdown = {};
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QCOMPARE(repo.pendingCount(), 0);
+        QVERIFY((*w.server.taskTitled(u"Last"_s))[u"isNow"].toBool());
+        QVERIFY(!(*w.server.taskTitled(u"Older"_s))[u"isNow"].toBool());
+        QVERIFY(repo.task(last)->isNow);
+        QCOMPARE(repo.task(older)->status, olderClears ? TaskStatus::Todo : TaskStatus::Doing);
+    }
+
     void aLaterSettingWaitsForAStuckEarlierOne()
     {
         World w;

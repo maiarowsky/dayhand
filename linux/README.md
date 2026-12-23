@@ -38,7 +38,8 @@ is the basic one (MVP); installing it and setting it up on Omarchy/Hyprland is i
   older versions). **Not now** keeps everything on this computer until a server is connected. Before it uses a code
   for another server than the one whose plan is here, the app says how many tasks go from this computer and how many
   changes are not sent yet: **Cancel** leaves the plan, the changes and the connection as they are, **Replace and
-  Connect** clears the plan and the changes and only then connects. The same server is not asked about.
+  Connect** clears the plan and the changes and only then connects. When something is added while the app is
+  connecting, it clears nothing and stays with the previous server. The same server is not asked about.
 - **Offline first**: every change is in the local SQLite database and the outbox at once; the screens never wait
   for the network. Changes go to the server in order when it can be reached, every 15 seconds and after each change.
   A change leaves the outbox only when the server applied it or refused it with a known error code. One that fails in

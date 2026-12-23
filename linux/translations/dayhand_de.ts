@@ -77,6 +77,10 @@
         <translation>Der Plan auf diesem Computer konnte nicht gelöscht werden, daher hat sich Dayhand nicht verbunden. Der Plan bleibt, wie er war.</translation>
     </message>
     <message>
+        <source>The plan on this computer changed while connecting, so nothing was cleared. Connect again with a new code.</source>
+        <translation>Der Plan auf diesem Computer hat sich während des Verbindens geändert, daher wurde nichts gelöscht. Verbinde dich erneut mit einem neuen Code.</translation>
+    </message>
+    <message>
         <source>The sign-in could not be saved in the keyring (is a Secret Service such as gnome-keyring running?).</source>
         <translation>Die Anmeldung konnte nicht im Schlüsselbund gespeichert werden (läuft ein Secret Service wie gnome-keyring?).</translation>
     </message>

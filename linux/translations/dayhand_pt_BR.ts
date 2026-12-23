@@ -77,6 +77,10 @@
         <translation>Não foi possível apagar o plano deste computador, então o Dayhand não se conectou. O plano continua como estava.</translation>
     </message>
     <message>
+        <source>The plan on this computer changed while connecting, so nothing was cleared. Connect again with a new code.</source>
+        <translation>O plano deste computador mudou durante a conexão, então nada foi apagado. Conecte-se de novo com um novo código.</translation>
+    </message>
+    <message>
         <source>The sign-in could not be saved in the keyring (is a Secret Service such as gnome-keyring running?).</source>
         <translation>Não foi possível salvar o login no chaveiro (há um Secret Service, como o gnome-keyring, em execução?).</translation>
     </message>

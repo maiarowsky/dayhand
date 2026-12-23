@@ -75,6 +75,10 @@
         <translation>このコンピューターのプランを消去できなかったため、Dayhand は接続しませんでした。プランは元のままです。</translation>
     </message>
     <message>
+        <source>The plan on this computer changed while connecting, so nothing was cleared. Connect again with a new code.</source>
+        <translation>接続中にこのコンピューターのプランが変更されたため、何も消去しませんでした。新しいコードでもう一度接続してください。</translation>
+    </message>
+    <message>
         <source>The sign-in could not be saved in the keyring (is a Secret Service such as gnome-keyring running?).</source>
         <translation>サインイン情報をキーリングに保存できませんでした（gnome-keyring などの Secret Service は起動していますか？）。</translation>
     </message>

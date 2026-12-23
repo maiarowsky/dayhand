@@ -75,6 +75,10 @@
         <translation>无法清除这台电脑上的计划，因此 Dayhand 没有连接。计划保持原样。</translation>
     </message>
     <message>
+        <source>The plan on this computer changed while connecting, so nothing was cleared. Connect again with a new code.</source>
+        <translation>连接期间这台电脑上的计划发生了变化，因此没有清除任何内容。请使用新的配对码重新连接。</translation>
+    </message>
+    <message>
         <source>The sign-in could not be saved in the keyring (is a Secret Service such as gnome-keyring running?).</source>
         <translation>无法将登录信息保存到密钥环（gnome-keyring 等 Secret Service 是否在运行？）。</translation>
     </message>

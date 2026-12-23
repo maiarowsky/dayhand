@@ -77,6 +77,10 @@
         <translation>Le plan sur cet ordinateur n&apos;a pas pu être effacé, Dayhand ne s&apos;est donc pas connecté. Le plan reste tel quel.</translation>
     </message>
     <message>
+        <source>The plan on this computer changed while connecting, so nothing was cleared. Connect again with a new code.</source>
+        <translation>Le plan sur cet ordinateur a changé pendant la connexion, rien n&apos;a donc été effacé. Reconnectez-vous avec un nouveau code.</translation>
+    </message>
+    <message>
         <source>The sign-in could not be saved in the keyring (is a Secret Service such as gnome-keyring running?).</source>
         <translation>La connexion n&apos;a pas pu être enregistrée dans le trousseau (un Secret Service comme gnome-keyring est-il lancé ?).</translation>
     </message>
