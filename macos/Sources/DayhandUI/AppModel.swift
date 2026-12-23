@@ -123,7 +123,7 @@ final class AppModel: ObservableObject {
     init(_ environment: AppEnvironment) {
         let box = engineBox
         repository = TaskRepository(
-            database: environment.database, onOutboxChanged: { box.poke() }, repeatsOnMac: { !box.hasServer }
+            database: environment.database, onOutboxChanged: { box.poke() }, repeatsOnMac: { !box.isSignedIn }
         )
         history = TaskHistorySync(repository: repository, runner: { box.queries })
         healthSync = PlanHealthSync(repository: repository, runner: { box.queries })
@@ -563,6 +563,7 @@ final class AppModel: ObservableObject {
     /// Forgets the sign-in on this Mac. Tasks and waiting changes stay; `dayhand revoke <deviceId>` ends it on the server.
     func disconnect() {
         stopSession()
+        engineBox.signOut()
         do {
             try credentials.delete()
         } catch {
@@ -662,45 +663,11 @@ final class AppModel: ObservableObject {
     private func signedOut() {
         guard credential != nil else { return }
         stopSession()
+        engineBox.signOut()
         try? credentials.delete()
         credential = nil
         status = .signedOut
         forgetHealth()
-    }
-}
-
-/// The sync engine and the server's queries, reachable from the repository's change callback and the history on any
-/// thread.
-final class EngineBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var engine: SyncEngine?
-    private var runner: QueryRunner?
-
-    func set(_ engine: SyncEngine?, queries: QueryRunner?) {
-        lock.lock()
-        self.engine = engine
-        runner = queries
-        lock.unlock()
-    }
-
-    var hasServer: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return engine != nil
-    }
-
-    /// The connected server's queries, or nil without one.
-    var queries: QueryRunner? {
-        lock.lock()
-        defer { lock.unlock() }
-        return runner
-    }
-
-    func poke() {
-        lock.lock()
-        let engine = engine
-        lock.unlock()
-        engine?.poke()
     }
 }
 

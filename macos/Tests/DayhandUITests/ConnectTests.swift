@@ -226,6 +226,51 @@ struct ConnectTests {
         model.disconnect()
     }
 
+    /// A Mac signed in to the old server, with its daily task that has a criterion and a plan; the old server is down.
+    private func modelWithADailyTask() async throws -> (AppModel, TaskItem) {
+        let model = try makeModel()
+        servers.addElsewhere("Water the plants", [
+            "dueDate": "2026-10-24", "repeat": ["every": "day", "interval": 1],
+            "acceptance": [["id": "a1", "text": "Soil is damp", "met": true]], "plan": "Use the can",
+        ], to: TwoServers.old)
+        #expect(await model.connect(address: TwoServers.old, code: TwoServers.code) == .connected)
+        try await eventually { isSynced(model) }
+        servers.down = [TwoServers.old]
+        return (model, try #require(try await model.repository.allTasks().first))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aRepeatingTaskCompletedWhileConnectingIsStillRepeatedByTheOldServer() async throws {
+        let (model, task) = try await modelWithADailyTask()
+        let repository = model.repository
+        let agreed = try await question(model)
+        servers.whilePairing { try await repository.complete(task.localId) }
+        #expect(await model.connect(address: TwoServers.new, code: TwoServers.code, agreed: agreed) == .failed(.planChanged))
+
+        let ops = try await repository.pendingOps()
+        #expect(ops.map(\.mutation) == [Mutations.complete])
+        #expect(ops.first?.taskLocalId == task.localId)
+        let args = ops.first.flatMap { JSONValue.decode($0.argsJson) }
+        #expect(args?["completedOn"]?.string == model.today)
+        #expect(try await repository.task(task.localId)?.repeat == task.repeat)
+        let next = try #require(try await repository.allTasks().first { $0.status == .todo })
+        #expect(args?["shownNext"]?.string == next.localId)
+        #expect(next.acceptance == [AcceptanceItem(id: "a1", text: "Soil is damp")])
+        #expect(next.plan == "Use the can")
+        model.disconnect()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aRepeatingTaskCompletedAfterDisconnectIsRepeatedByTheMac() async throws {
+        let (model, task) = try await modelWithADailyTask()
+        model.disconnect()
+        try await model.repository.complete(task.localId)
+        let ops = try await model.repository.pendingOps()
+        #expect(ops.map(\.mutation) == [Mutations.update, Mutations.complete, Mutations.add])
+        #expect(ops.first.flatMap { JSONValue.decode($0.argsJson) }?["repeat"] == .null)
+        #expect(try await model.repository.allTasks().filter { $0.status == .todo }.count == 1)
+    }
+
     @Test func theSameServerAgainAsksNothingAndGetsTheWaitingChanges() async throws {
         let model = try makeModel()
         #expect(await model.connect(address: TwoServers.old, code: TwoServers.code) == .connected)
@@ -308,8 +353,10 @@ private final class TwoServers: HTTPTransport, @unchecked Sendable {
     /// Runs [action] once, while a server is answering the next pairing request.
     func whilePairing(_ action: @escaping @Sendable () async throws -> Void) { lock.withLock { duringPairing = action } }
 
-    /// A task made by someone else.
-    func addElsewhere(_ title: String, to server: String) { lock.withLock { _ = add(["title": .string(title)], to: server) } }
+    /// A task made by someone else, with more [fields] than its title.
+    func addElsewhere(_ title: String, _ fields: [String: JSONValue] = [:], to server: String) {
+        lock.withLock { _ = add(["title": .string(title)], fields, to: server) }
+    }
 
     func calls(to server: String) -> Int { lock.withLock { hits[server] ?? 0 } }
 
@@ -338,14 +385,15 @@ private final class TwoServers: HTTPTransport, @unchecked Sendable {
         return reply
     }
 
-    private func add(_ args: JSONValue, to server: String) -> JSONValue {
+    private func add(_ args: JSONValue, _ fields: [String: JSONValue] = [:], to server: String) -> JSONValue {
         if let id = args["clientId"]?.string, let earlier = tasks[server]?.first(where: { $0["clientId"]?.string == id }) {
             return earlier
         }
-        let task: JSONValue = [
+        let made: [String: JSONValue] = [
             "id": .string("task-\((tasks[server] ?? []).count + 1)"), "clientId": args["clientId"] ?? .null,
             "title": args["title"] ?? "", "status": "todo", "createdAt": 1, "updatedAt": 1,
         ]
+        let task = JSONValue.object(made.merging(fields) { _, field in field })
         tasks[server, default: []].append(task)
         return task
     }
