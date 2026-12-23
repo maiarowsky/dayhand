@@ -72,7 +72,19 @@ public:
 };
 
 /// Why connecting failed, in the words the Connect screen uses.
-enum class ConnectError { None, BadAddress, BadCode, InvalidCode, RateLimited, Unreachable, NotDayhand, ServerError, Storage };
+enum class ConnectError {
+    None,
+    BadAddress,
+    BadCode,
+    InvalidCode,
+    RateLimited,
+    Unreachable,
+    NotDayhand,
+    ServerError,
+    /// The plan of the previous server could not be cleared.
+    NotCleared,
+    Storage,
+};
 
 struct ConnectResult {
     ConnectError error = ConnectError::None;
@@ -81,16 +93,18 @@ struct ConnectResult {
 };
 
 /**
- * Pairs this computer with a server: checks the input, exchanges the one-time code for a device token
- * (`POST /auth/pair`) and stores it. Nothing is stored unless the server accepted the code.
+ * Pairs this computer with a server in two steps, so that a plan which must go first ([PlanSwitch]) is cleared in
+ * between: [exchange] checks the input and trades the one-time code for a device token (`POST /auth/pair`), [save]
+ * stores it. Nothing is stored unless the server accepted the code.
  */
 namespace DevicePairing {
 
 /// The backend accepts 1 to 100 characters (`deviceName` in docs/pairing.md).
 constexpr int maxName = 100;
 
-ConnectResult connect(const PairingApi &api, CredentialStore &store, const QString &address, const QString &code,
-                      const QString &deviceName);
+ConnectResult exchange(const PairingApi &api, const QString &address, const QString &code, const QString &deviceName);
+/// Stores an accepted pairing; a failed one passes through.
+ConnectResult save(CredentialStore &store, const ConnectResult &result);
 QString label(const QString &name);
 QString message(ConnectError error, std::optional<int> retryAfterSeconds);
 

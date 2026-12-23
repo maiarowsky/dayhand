@@ -136,7 +136,7 @@ HttpReply FakeServer::pair(const QJsonValue &body)
     if (body[u"code"].toString() != pairingCode)
         return invalidGrant();
     const QJsonValue name = body[u"deviceName"].isString() ? body[u"deviceName"] : QJsonValue(u"Phone"_s);
-    return reply(200, {{u"deviceId"_s, u"dev1"_s}, {u"deviceName"_s, name}, {u"deviceToken"_s, deviceToken}, {u"convexUrl"_s, cloud}});
+    return reply(200, {{u"deviceId"_s, u"dev1"_s}, {u"deviceName"_s, name}, {u"deviceToken"_s, deviceToken}, {u"convexUrl"_s, convexUrl}});
 }
 
 HttpReply FakeServer::token(const QJsonValue &body)

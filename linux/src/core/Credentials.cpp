@@ -49,8 +49,7 @@ struct Texts {
 
 } // namespace
 
-ConnectResult connect(const PairingApi &api, CredentialStore &store, const QString &address, const QString &code,
-                      const QString &deviceName)
+ConnectResult exchange(const PairingApi &api, const QString &address, const QString &code, const QString &deviceName)
 {
     const auto serverUrl = PairingInput::normalizeServerUrl(address);
     if (!serverUrl)
@@ -73,11 +72,17 @@ ConnectResult connect(const PairingApi &api, CredentialStore &store, const QStri
     case PairResult::Kind::ServerError:
         return {ConnectError::ServerError, {}, {}};
     }
-    const DeviceCredential credential{*serverUrl, PairingInput::reachableConvexUrl(answer.convexUrl, *serverUrl),
-                                      answer.deviceId, answer.deviceName, answer.deviceToken};
-    if (!store.save(credential).isEmpty())
+    return {ConnectError::None,
+            DeviceCredential{*serverUrl, PairingInput::reachableConvexUrl(answer.convexUrl, *serverUrl), answer.deviceId,
+                             answer.deviceName, answer.deviceToken},
+            {}};
+}
+
+ConnectResult save(CredentialStore &store, const ConnectResult &result)
+{
+    if (result.credential && !store.save(*result.credential).isEmpty())
         return {ConnectError::Storage, {}, {}};
-    return {ConnectError::None, credential, {}};
+    return result;
 }
 
 QString label(const QString &name)
@@ -114,6 +119,9 @@ QString message(ConnectError error, std::optional<int> retryAfterSeconds)
         return Texts::tr("Something answered at that address, but it is not a Dayhand server.");
     case ConnectError::ServerError:
         return Texts::tr("The server has a problem. Try again later.");
+    case ConnectError::NotCleared:
+        return Texts::tr("The plan on this computer could not be cleared, so Dayhand did not connect. "
+                         "The plan stays as it was.");
     case ConnectError::Storage:
         return Texts::tr("The sign-in could not be saved in the keyring "
                          "(is a Secret Service such as gnome-keyring running?).");

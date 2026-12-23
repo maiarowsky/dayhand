@@ -134,6 +134,20 @@
             <numerusform>%n overdue</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer. What reached %1 stays there.</source>
+        <translation>
+            <numerusform>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task from this computer. What reached %1 stays there.</numerusform>
+            <numerusform>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n tasks from this computer. What reached %1 stays there.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost. To keep them, connect to %1 again.</source>
+        <translation>
+            <numerusform>%n change not sent to %1 yet will be lost. To keep it, connect to %1 again.</numerusform>
+            <numerusform>%n changes not sent to %1 yet will be lost. To keep them, connect to %1 again.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>dayhand::Tray</name>

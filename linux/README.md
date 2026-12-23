@@ -35,9 +35,14 @@ is the basic one (MVP); installing it and setting it up on Omarchy/Hyprland is i
   tasks today in the tooltip, a red mark when some are overdue, quick add, and today's open tasks to tick off.
   Closing the window keeps Dayhand in the tray.
 - **Connect** with a code from `dayhand pair`, typed or from a `dayhand://pair?…` link (also `helm://pair?…` from
-  older versions). **Not now** keeps everything on this computer until a server is connected.
+  older versions). **Not now** keeps everything on this computer until a server is connected. Before it uses a code
+  for another server than the one whose plan is here, the app says how many tasks go from this computer and how many
+  changes are not sent yet: **Cancel** leaves the plan, the changes and the connection as they are, **Replace and
+  Connect** clears the plan and the changes and only then connects. The same server is not asked about.
 - **Offline first**: every change is in the local SQLite database and the outbox at once; the screens never wait
   for the network. Changes go to the server in order when it can be reached, every 15 seconds and after each change.
+  A change leaves the outbox only when the server applied it or refused it with a known error code. One that fails in
+  any other way stays for a later try, and only later changes of the same task (or of the settings) wait behind it.
 - **Reminders and the morning summary** as desktop notifications (`org.freedesktop.Notifications`), worked out from
   the local database with the Android app's rules. A reminder's **Done** completes the task; a click opens Dayhand.
   **⋯ → Settings…** changes the summary's hour and minute (05:00 by default) and the default reminders: at the time,
@@ -59,8 +64,8 @@ The rules are ported from the macOS app as behaviour, not code, and checked agai
 | Dates in the server's time zone, date phrases, quick add, repeat (RFC 5545 subset), Today's sections, the strip of days and To plan | `src/core/HelmDates`, `WhenParser`, `QuickAdd`, `Recurrence`, `TodaySections`, `TodayOverview` |
 | Reminders and the morning summary | `src/core/Reminders`, `ReminderPlanner`; `src/app/ReminderClock` rings them |
 | Local database (Qt SQL, SQLite, WAL) with the task rows and the outbox | `src/core/Database`, `TaskRows`, `TaskRepository` |
-| Sync: the outbox in order with `clientId` idempotency, then the snapshot merged field by field | `src/core/SyncEngine`, `SnapshotMerger`, `ConvexRemote`, on its own thread in `SyncWorker` |
-| Pairing and the device token, kept in the Secret Service keyring (libsecret) | `src/core/PairingApi`, `Credentials`, `SecretServiceStore` |
+| Sync: the outbox in order for each task, with `clientId` idempotency, then the snapshot merged field by field | `src/core/SyncEngine`, `SnapshotMerger`, `ConvexRemote`, on its own thread in `SyncWorker` |
+| Pairing, when another server's plan must go first, and the device token, kept in the Secret Service keyring (libsecret) | `src/core/PairingApi`, `PlanSwitch`, `Credentials`, `SecretServiceStore` |
 | Window, quick add window, settings | `src/app/qml/*.qml` over `src/app/AppModel` |
 | Tray, notifications, one instance per session, palette file | `src/app/Tray`, `Notifier`, `SingleInstance`, `PaletteFile` |
 | Translations | `translations/dayhand_<language>.ts`, `src/core/Translations` |
@@ -89,7 +94,8 @@ tests:
 | `tst_dates`, `tst_recurrence` | the date phrases and repeat rules on the cases shared with the CLI and macOS (`tests/cases/*.json`) |
 | `tst_rules`, `tst_merge`, `tst_pairing`, `tst_sync` | Today's sections and overview (the Mac's cases), reminders, task/settings merges (including waiting settings mutations), pairing and sync against a fake server |
 | `tst_translations` | runs lupdate on the sources and fails when a text is missing, unfinished or stale in any language |
-| `tst_app` | the model, reminder rescheduling after settings changes, the Today window and the quick add window on the offscreen platform: typing, ticking off, the agenda (strip of days, the sentence about the day, To plan beside it or folded in, its place taken by task details and its scroll kept), responsive task details and edits, the language switch |
+| `tst_app` | the model, reminder rescheduling after settings changes, the Today window and the quick add window on the offscreen platform: typing, ticking off, the agenda (strip of days, the sentence about the day, To plan beside it or folded in, its place taken by task details and its scroll kept), responsive task details and edits, the question about another server, the language switch |
+| `tst_connect` | connecting over real sockets to servers on this computer: which one gets the plan and the waiting changes, when the app asks first, and what a yes, a no and a failure in between do |
 | `tst_desktop` | notifications and the tray against fake desktop services, as a client of a headless Weston |
 | `smoke_wayland` | the real `dayhand-qt` on Weston: starts in the background, a second copy hands `--quick-add` and a pairing link over |
 

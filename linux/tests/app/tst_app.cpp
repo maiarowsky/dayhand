@@ -168,6 +168,7 @@ private slots:
     void detailsEditTheLocalRowAndKeepSelection();
     void quickAddWindowAddsAndCloses();
     void connectOpensWhenNotConnected();
+    void anotherServerIsAskedAboutInTheWindow();
     void languageSwitchesAtOnce();
 
 private:
@@ -902,6 +903,61 @@ void TestApp::connectOpensWhenNotConnected()
     desktop.handleMessage(u"open dayhand://pair?url=https%3A%2F%2Fexample.convex.site&code=ABCD-EFGH-JKMN"_s);
     QTRY_COMPARE(item(window, u"connectAddress"_s)->property("text").toString(), u"https://example.convex.site"_s);
     QCOMPARE(item(window, u"connectCode"_s)->property("text").toString(), u"ABCD-EFGH-JKMN"_s);
+}
+
+void TestApp::anotherServerIsAskedAboutInTheWindow()
+{
+    QTemporaryDir dir;
+    auto now = std::make_shared<qint64>(utc(u"2026-10-24T09:10"_s));
+    AppEnvironment env = environment(now, dir.path());
+    env.preferences->setValue(u"lastServerUrl"_s, u"https://home.convex.site"_s);
+    Desktop desktop(std::move(env));
+    AppModel &model = desktop.appModel();
+    model.quickAdd(u"Water the plants"_s);
+    QVERIFY(desktop.start({}));
+    auto *window = qobject_cast<QQuickWindow *>(desktop.qmlEngine().rootObjects().value(0));
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QSignalSpy finished(&model, &AppModel::connectFinished);
+
+    // Nothing listens on this port, so a yes ends with an error at once.
+    desktop.handleMessage(u"open dayhand://pair?url=http%3A%2F%2F127.0.0.1%3A1&code=E6M8-FE02-XSNT"_s);
+    QTRY_COMPARE(item(window, u"connectAddress"_s)->property("text").toString(), u"http://127.0.0.1:1"_s);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(item(window, u"replaceQuestion"_s));
+    QCOMPARE(item(window, u"replaceQuestion"_s)->property("text").toString(),
+             u"This computer holds the plan of home.convex.site. Connecting to 127.0.0.1:1 replaces it with the plan there "
+             "and removes 1 task from this computer. What reached home.convex.site stays there.\n\n1 change not sent to "
+             "home.convex.site yet will be lost. To keep it, connect to home.convex.site again."_s);
+    snapshot(window, u"replace.png"_s);
+
+    // The keyboard starts on Cancel, so one key too many is a no, and so is Escape: back to the code in Connect, with
+    // nothing sent and nothing cleared.
+    QVERIFY(item(window, u"replaceCancel"_s));
+    QTRY_VERIFY(item(window, u"replaceCancel"_s)->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(!item(window, u"replaceQuestion"_s));
+    QVERIFY(item(window, u"connectCode"_s));
+    QTRY_VERIFY(item(window, u"connectCode"_s)->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(item(window, u"replaceQuestion"_s));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!item(window, u"replaceQuestion"_s));
+    QVERIFY(item(window, u"connectCode"_s));
+    QTRY_VERIFY(item(window, u"connectCode"_s)->hasActiveFocus());
+    QCOMPARE(finished.count(), 0);
+    QCOMPARE(model.replaceQuestion(), QString());
+    QCOMPARE(model.pendingCount(), 1);
+
+    // Yes goes on to the server, and the plan stays while it has not accepted the code.
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(item(window, u"replaceConfirm"_s));
+    click(window, item(window, u"replaceConfirm"_s));
+    QTRY_COMPARE(finished.count(), 1);
+    QTRY_VERIFY(item(window, u"connectError"_s));
+    QVERIFY(!item(window, u"replaceQuestion"_s));
+    QCOMPARE(model.tasks().size(), 1);
+    QCOMPARE(model.pendingCount(), 1);
 }
 
 void TestApp::languageSwitchesAtOnce()

@@ -73,6 +73,10 @@
         <translation>El servidor tiene un problema. Inténtalo más tarde.</translation>
     </message>
     <message>
+        <source>The plan on this computer could not be cleared, so Dayhand did not connect. The plan stays as it was.</source>
+        <translation>No se pudo borrar el plan de este ordenador, así que Dayhand no se conectó. El plan sigue como estaba.</translation>
+    </message>
+    <message>
         <source>The sign-in could not be saved in the keyring (is a Secret Service such as gnome-keyring running?).</source>
         <translation>No se pudo guardar la sesión en el llavero (¿hay un Secret Service como gnome-keyring en marcha?).</translation>
     </message>
@@ -365,6 +369,18 @@
     <message>
         <source>Dayhand forgets the sign-in on this computer. Your tasks and waiting changes stay here. To end it on the server too, run: dayhand revoke %1</source>
         <translation>Dayhand olvida la sesión en este ordenador. Tus tareas y los cambios pendientes se quedan aquí. Para cerrarla también en el servidor, ejecuta: dayhand revoke %1</translation>
+    </message>
+    <message>
+        <source>Replace the plan on this computer?</source>
+        <translation>¿Reemplazar el plan de este ordenador?</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Replace and Connect</source>
+        <translation>Reemplazar y conectar</translation>
     </message>
 </context>
 <context>
@@ -898,6 +914,20 @@
     <message>
         <source>The change could not be saved: %1</source>
         <translation>No se pudo guardar el cambio: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer. What reached %1 stays there.</source>
+        <translation>
+            <numerusform>Este ordenador tiene el plan de %1. Al conectarte a %2, se reemplaza por el plan de allí y se elimina %n tarea de este ordenador. Lo que llegó a %1 se queda allí.</numerusform>
+            <numerusform>Este ordenador tiene el plan de %1. Al conectarte a %2, se reemplaza por el plan de allí y se eliminan %n tareas de este ordenador. Lo que llegó a %1 se queda allí.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost. To keep them, connect to %1 again.</source>
+        <translation>
+            <numerusform>Se perderá %n cambio aún no enviado a %1. Para conservarlo, vuelve a conectarte a %1.</numerusform>
+            <numerusform>Se perderán %n cambios aún no enviados a %1. Para conservarlos, vuelve a conectarte a %1.</numerusform>
+        </translation>
     </message>
     <message>
         <source>The sign-in could not be removed from the keyring: %1</source>

@@ -71,6 +71,10 @@
         <translation>服务器出现问题。请稍后重试。</translation>
     </message>
     <message>
+        <source>The plan on this computer could not be cleared, so Dayhand did not connect. The plan stays as it was.</source>
+        <translation>无法清除这台电脑上的计划，因此 Dayhand 没有连接。计划保持原样。</translation>
+    </message>
+    <message>
         <source>The sign-in could not be saved in the keyring (is a Secret Service such as gnome-keyring running?).</source>
         <translation>无法将登录信息保存到密钥环（gnome-keyring 等 Secret Service 是否在运行？）。</translation>
     </message>
@@ -355,6 +359,18 @@
     <message>
         <source>Dayhand forgets the sign-in on this computer. Your tasks and waiting changes stay here. To end it on the server too, run: dayhand revoke %1</source>
         <translation>Dayhand 会忘记这台电脑上的登录信息。你的任务和待发送的更改仍保留在这里。如需在服务器上也结束登录，请运行：dayhand revoke %1</translation>
+    </message>
+    <message>
+        <source>Replace the plan on this computer?</source>
+        <translation>要替换这台电脑上的计划吗？</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Replace and Connect</source>
+        <translation>替换并连接</translation>
     </message>
 </context>
 <context>
@@ -881,6 +897,18 @@
     <message>
         <source>The change could not be saved: %1</source>
         <translation>无法保存更改：%1</translation>
+    </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer. What reached %1 stays there.</source>
+        <translation>
+            <numerusform>这台电脑上是 %1 的计划。连接到 %2 会用那里的计划替换它，并从这台电脑上移除 %n 项任务。已同步到 %1 的内容会保留在那里。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost. To keep them, connect to %1 again.</source>
+        <translation>
+            <numerusform>尚未发送到 %1 的 %n 项更改将会丢失。如需保留，请重新连接 %1。</numerusform>
+        </translation>
     </message>
     <message>
         <source>The sign-in could not be removed from the keyring: %1</source>

@@ -71,6 +71,10 @@
         <translation>サーバーに問題があります。後でもう一度お試しください。</translation>
     </message>
     <message>
+        <source>The plan on this computer could not be cleared, so Dayhand did not connect. The plan stays as it was.</source>
+        <translation>このコンピューターのプランを消去できなかったため、Dayhand は接続しませんでした。プランは元のままです。</translation>
+    </message>
+    <message>
         <source>The sign-in could not be saved in the keyring (is a Secret Service such as gnome-keyring running?).</source>
         <translation>サインイン情報をキーリングに保存できませんでした（gnome-keyring などの Secret Service は起動していますか？）。</translation>
     </message>
@@ -355,6 +359,18 @@
     <message>
         <source>Dayhand forgets the sign-in on this computer. Your tasks and waiting changes stay here. To end it on the server too, run: dayhand revoke %1</source>
         <translation>Dayhand はこのコンピューターのサインイン情報を削除します。タスクと未送信の変更はここに残ります。サーバー側でも終了するには次を実行してください: dayhand revoke %1</translation>
+    </message>
+    <message>
+        <source>Replace the plan on this computer?</source>
+        <translation>このコンピューターのプランを置き換えますか？</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Replace and Connect</source>
+        <translation>置き換えて接続</translation>
     </message>
 </context>
 <context>
@@ -881,6 +897,18 @@
     <message>
         <source>The change could not be saved: %1</source>
         <translation>変更を保存できませんでした: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer. What reached %1 stays there.</source>
+        <translation>
+            <numerusform>このコンピューターには %1 のプランがあります。%2 に接続すると、そちらのプランに置き換わり、%n 件のタスクがこのコンピューターから削除されます。%1 に届いた分はそのまま残ります。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost. To keep them, connect to %1 again.</source>
+        <translation>
+            <numerusform>%1 にまだ送信されていない %n 件の変更は失われます。残しておくには、%1 に再接続してください。</numerusform>
+        </translation>
     </message>
     <message>
         <source>The sign-in could not be removed from the keyring: %1</source>

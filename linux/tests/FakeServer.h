@@ -37,6 +37,8 @@ public:
     HttpReply post(const QUrl &url, const QByteArray &json, const QString &bearer) override;
 
     std::function<qint64()> clock = [] { return qint64(1'800'000'000'000); };
+    /// Where pairing says the functions are.
+    QString convexUrl = cloud;
     bool offline = false;
     bool revoked = false;
     /// The next mutation is applied but its answer never arrives (a dropped connection).

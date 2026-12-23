@@ -2,6 +2,7 @@
 
 #include "Credentials.h"
 #include "Database.h"
+#include "PlanSwitch.h"
 #include "Reminders.h"
 #include "SyncEngine.h"
 #include "SyncWorker.h"
@@ -67,6 +68,7 @@ class AppModel final : public QObject {
     Q_PROPERTY(QString serverUrl READ serverUrl NOTIFY statusChanged)
     Q_PROPERTY(QString deviceId READ deviceId NOTIFY statusChanged)
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectingChanged)
+    Q_PROPERTY(QString replaceQuestion READ replaceQuestion NOTIFY replaceQuestionChanged)
     Q_PROPERTY(QString alert READ alert NOTIFY alertChanged)
     Q_PROPERTY(QColor overdueColor READ overdueColor NOTIFY themeChanged)
     Q_PROPERTY(QString language READ language NOTIFY languageChanged)
@@ -107,6 +109,9 @@ public:
     QString serverUrl() const;
     QString deviceId() const { return credential ? credential->deviceId : QString(); }
     bool connecting() const { return connectInFlight; }
+    /// Asked before connecting to another server than the one whose plan is here: what goes from this computer and
+    /// what is never sent. Empty when there is nothing to ask.
+    QString replaceQuestion() const;
     QString alert() const { return alertText; }
     QColor overdueColor() const { return overdueTint; }
     /// The chosen language (`pl`, `pt_BR`, …), empty for the system's.
@@ -155,8 +160,13 @@ public:
     Q_INVOKABLE void clearDue(const QString &id);
     Q_INVOKABLE void removeDueTime(const QString &id);
     Q_INVOKABLE void restore(const QString &id);
-    /// Pairs with a server; the answer comes as [connectFinished] (an empty message on success).
+    /// Pairs with a server; the answer comes as [connectFinished] (an empty message on success). Before another
+    /// server than the plan's it only asks ([replaceQuestion]); the answer is [confirmReplace] or [cancelReplace].
     Q_INVOKABLE void connectServer(const QString &address, const QString &code);
+    /// Yes: once the server accepted the code, the plan and the waiting changes are cleared, then the app connects.
+    Q_INVOKABLE void confirmReplace();
+    /// No: the plan, the waiting changes and the connection stay as they are.
+    Q_INVOKABLE void cancelReplace();
     Q_INVOKABLE void useOffline();
     /// Forgets the sign-in on this computer. Tasks and waiting changes stay; `dayhand revoke` ends it on the server.
     Q_INVOKABLE void disconnectServer();
@@ -175,6 +185,7 @@ signals:
     void sectionsChanged();
     void statusChanged();
     void connectingChanged();
+    void replaceQuestionChanged();
     void alertChanged();
     void themeChanged();
     void languageChanged();
@@ -198,6 +209,10 @@ private:
     void stopSession();
     void signedOut();
     void showAlert(const QString &text);
+    /// Exchanges [code] for a sign-in and stores it; with [replace] the plan is cleared in between.
+    void pair(const QString &address, const QString &code, bool replace);
+    /// Ends the session and clears the plan and the waiting changes, once another server has [accepted] the code.
+    ConnectResult clearPlan(const ConnectResult &accepted);
     void finishConnect(const ConnectResult &result);
 
     AppEnvironment environment;
@@ -215,6 +230,12 @@ private:
     SyncStatus status;
     qint64 pending = 0;
     bool connectInFlight = false;
+    /// Another server than the plan's, with the code for it, waiting for a yes or a no.
+    struct Asked {
+        PlanReplace plan;
+        QString code;
+    };
+    std::optional<Asked> asked;
     QString alertText;
     QString selectedId;
     QColor overdueTint{0xd0, 0x3a, 0x3a};
