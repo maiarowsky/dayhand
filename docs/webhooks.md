@@ -5,7 +5,8 @@ HTTPS address that gets a signed `POST` for every change of a task. Messages fol
 [Standard Webhooks](https://www.standardwebhooks.com), so any of its verification libraries
 (JavaScript, Python, Go, …) checks them.
 
-Webhooks are managed with a full API key through the REST API ([api.md](api.md)) or `dayhand`:
+Only the owner manages webhooks: since backend 0.15.0 an `agent` key is refused (`403`), also when it
+only asks for the list. Use a full `cli` key with the REST API ([api.md](api.md)) or `dayhand`:
 
 ```sh
 dayhand webhook add https://n8n.example.com/webhook/dayhand --event task.completed --event task.created
@@ -22,7 +23,7 @@ dayhand webhook rm <id> --yes
 | `GET /api/v1/webhooks/{id}` | One webhook |
 | `DELETE /api/v1/webhooks/{id}` | Removes it and its delivery log; messages still waiting are dropped |
 | `POST /api/v1/webhooks/{id}/test` | Sends a `webhook.test` message now (`202`), also to a webhook that is turned off |
-| `POST /api/v1/webhooks/{id}/enable` | Turns it back on after it was turned off for failing |
+| `POST /api/v1/webhooks/{id}/enable` | Turns it back on after it was turned off for failing or with its API key |
 | `GET /api/v1/webhooks/{id}/deliveries?limit=50` | The delivery log: newest first, each attempt with its time, duration, HTTP status or error, and the body sent |
 
 A user may have at most 10 webhooks.
@@ -104,6 +105,11 @@ false`, `disabledAt` and `disabledReason` in `dayhand webhook list` and `GET /we
 it with `dayhand webhook test <id>`, and turn it on with `dayhand webhook enable <id>`. A successful
 delivery sets the count back to 0; test messages do not count.
 
+Since backend 0.15.0 a webhook is also turned off, with the same fields and history entry, when the
+API key that added it is revoked. `dayhand webhook enable <id>` turns it back on and ties it to the key
+you use. Webhooks added before 0.15.0 do not say which key added them: they stay as they are, and
+`dayhand key revoke` lists them, so that you can remove the ones you do not know.
+
 The delivery log keeps 30 days (a daily cron removes older entries).
 
 ## Security
@@ -122,8 +128,8 @@ The delivery log keeps 30 days (a daily cron removes older entries).
   deployment's own network. Production leaves it unset.
 - The secret is stored as it is, because every message is signed with it, and is shown only
   once. Anyone with admin access to the deployment can read it. A webhook sends the user's own
-  tasks to an address the user chose, so managing webhooks needs a full key: a read or write key
-  for an integration cannot add one.
+  tasks to an address the user chose, so only the owner manages webhooks: an `agent` key, or one that
+  only reads or writes, cannot add one.
 - The message body has the task's title, note and other fields. Treat the receiver like any
   place that stores the plan.
 

@@ -196,7 +196,7 @@ describe("REST API: API keys", () => {
 
     const parentId = listed.body.keys.find((k: { id: string }) => k.id === created.body.id).createdWith;
     const revoked = await rest(key, "DELETE", `/keys/${created.body.id}`);
-    expect(revoked.body).toEqual({ id: created.body.id, revokedAt: expect.any(Number) });
+    expect(revoked.body).toEqual({ id: created.body.id, revokedAt: expect.any(Number), calendarAddressChanged: false, webhooksTurnedOff: [], webhooksWithoutKey: [] });
     expectProblem(await rest(child, "GET", "/today"), 401, "unauthenticated");
     expect((await rest(expiring.body.key, "GET", "/today")).status).toBe(200);
     await rest(key, "DELETE", `/keys/${parentId}`);

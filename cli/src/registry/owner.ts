@@ -10,7 +10,7 @@ import { resolveRef } from "./parse.js";
 import type { CommandSpec, OptSpec, Opts, RunContext } from "./types.js";
 
 const NEEDS = "Needs backend 0.11.0 or later (dayhand version).";
-const OWNER = "Only the owner can do this: a cli key (an agent key gets exit 7, forbidden).";
+export const OWNER = "Only the owner can do this: a cli key (an agent key gets exit 7, forbidden).";
 
 type Option = { id: string; label: string; consequence: string | null };
 export type Approval = {
@@ -55,7 +55,8 @@ export function parseMinutes(text: string): number {
 export function approvalText(approval: Approval, timezone?: string): string {
   const about = approval.ref !== null ? `  (#${approval.ref} ${approval.taskTitle ?? ""})` : "";
   const lines = [`${approval.action}${about}`, `  ${approval.id}  ${approval.status}  asked by ${approval.requestedBy.name}`];
-  if (approval.detail) lines.push(`  ${approval.detail}`);
+  // A policy request lists its fields one per line.
+  if (approval.detail) lines.push(approval.detail.replace(/^(?=.)/gm, "  "));
   for (const option of approval.options) lines.push(`  ${option.id}: ${option.label}${option.consequence ? ` - ${option.consequence}` : ""}`);
   lines.push(`  ${approval.reversible ? "can be undone" : "cannot be undone"}; ${approval.status === "pending" ? "decide by" : "expires"} ${formatTimestamp(approval.expiresAt, timezone)}`);
   if (approval.decision) {

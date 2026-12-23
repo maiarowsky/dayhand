@@ -214,7 +214,7 @@ export function openApiDocument(base: string | null = publicUrl()): Json {
       responses: {
         Problem: problemOf("An error (problem details, RFC 9457)"),
         Unauthenticated: problemOf("Missing, invalid, expired or revoked API key"),
-        InsufficientScope: problemOf("The key's scope does not allow this route"),
+        InsufficientScope: problemOf("The key's scope does not allow this route (insufficient_scope), or only the owner may use it (forbidden)"),
         Refused: problemOf(
           "The key's scope does not allow this route (insufficient_scope); or the owner refused the change: agents are paused (agents_paused), only the owner may do this or the owner's policy denies the tool to this key (forbidden), or the policy asks first (approval_required, with the approvalId of the request to wait for)",
         ),

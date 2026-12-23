@@ -33,7 +33,7 @@ const FIELD_DOCS: Record<string, string> = {
     "What shows the work is done: {summary, links?, checks?: [{name, result: pass|fail, url?}]}. Kept on the task. An agent completing a task with acceptance criteria must give a summary.",
   minutes: "Length of the claim in minutes from now, 1 to 1440 (default 120).",
   approvalId:
-    "When the owner's policy asks before this key calls the tool (error approval_required), the id of the approval request the owner allowed: repeat exactly the same call with it. One approval lets one call through.",
+    "When the owner's policy asks before this key calls the tool (error approval_required), the id of the approval request the owner allowed: repeat exactly the same call with it before the request expires. One approval lets one call through.",
   proposal:
     "true: the task waits in the owner's proposal inbox, out of Today, the board, list_all and the calendar, until the owner accepts, merges or rejects it.",
   source:

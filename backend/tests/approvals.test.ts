@@ -1,9 +1,13 @@
 // Approval requests, the agent switch and tool policies (docs/agent-work.md
 // sections 5 and 6), through the official MCP SDK client, the REST API, an
-// OAuth agent connection and the app layer the phone uses.
+// OAuth agent connection and the app layer the phone uses. How long an approval
+// lasts and what a request lists are checked on the domain functions.
 import { randomUUID } from "node:crypto";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
+import type { MutationCtx } from "../convex/_generated/server";
+import { decideApproval, policyHash, requestForPolicy, usePolicyApproval } from "../convex/lib/approvals";
+import type { Identity } from "../convex/lib/core";
 import { admin, appClient, callTool, createKey, helm, importRows, mcpClient, openApiChecker, rest } from "./helpers";
 import { connect, phone } from "./oauthClient";
 
@@ -138,9 +142,9 @@ describe("approval requests", () => {
 
   test("approval.decided reaches a subscribed webhook with the request and the decision", async () => {
     const { app, userId, agent } = await owner();
-    const fullKey = await createKey(userId, "integration", "agent");
+    const ownerKey = await createKey(userId, "laptop", "cli");
     const hookId = randomUUID();
-    const hook = await rest(fullKey, "POST", "/webhooks", { body: { url: `${helm().webhookOrigin}/hook/${hookId}/ok`, events: ["approval.decided"] } });
+    const hook = await rest(ownerKey, "POST", "/webhooks", { body: { url: `${helm().webhookOrigin}/hook/${hookId}/ok`, events: ["approval.decided"] } });
     expect(hook.status).toBe(201);
     const asked = await callTool(agent, "request_approval", DEPLOY);
     await app.mutation(api.app.decideApproval, { approvalId: asked.id, optionId: "o1" });
@@ -252,6 +256,71 @@ describe("tool policies", () => {
     await agent.close();
   });
 
+  test("ask: the request starts with every field that will change and says how much of a long value was cut", async () => {
+    const { app, agent } = await owner();
+    const planner = ((await app.query(api.app.listApiKeys, {})) as any[]).find((k) => k.name === "planner");
+    const task = await callTool(agent, "add_task", { title: "Invoice for March" });
+    await app.mutation(api.app.setToolPolicy, { apiKeyId: planner.id, toolName: "update_task", rule: "ask" });
+    const call = { taskId: `#${task.ref}`, note: `First line\nSecond line ${"🙂 long text ".repeat(500)}`, title: "Invoice for April" };
+
+    const { approvalId } = await toolError(agent, "update_task", call);
+    const request = await callTool(agent, "get_approval", { approvalId });
+    const lines: string[] = request.detail.split("\n");
+    expect(lines[0]).toBe("Fields that will change: note, title");
+    expect(lines).toContain('title: "Invoice for April"');
+    expect(lines).toContain(`taskId: "#${task.ref}"`);
+    expect(lines.at(-1)).toBe("Your policy asks before this key calls update_task.");
+    expect(request.detail.length).toBeLessThanOrEqual(4_000);
+
+    // What is shown of the note and what was cut make up the whole note, counted as people count characters.
+    const [, shown, cut] = /^note: (".*") \[(\d+) characters cut\]$/.exec(lines.find((line) => line.startsWith("note: "))!)!;
+    const start: string = JSON.parse(shown!);
+    expect(call.note.startsWith(start)).toBe(true);
+    expect(start.length).toBeGreaterThan(3_000);
+    expect([...start].length + Number(cut)).toBe([...call.note].length);
+
+    // The arguments as JSON say it too.
+    const all = JSON.stringify({ note: call.note, taskId: call.taskId, title: call.title });
+    const [, json, missing] = /^(.*) \[(\d+) characters cut\]$/.exec(request.arguments)!;
+    expect(all.startsWith(json!)).toBe(true);
+    expect([...json!].length + Number(missing)).toBe([...all].length);
+    expect(request.arguments.length).toBeLessThanOrEqual(2_000);
+    await agent.close();
+  });
+
+  test("ask: an approval no longer lets the call through after its expiry time; the next call asks again", async () => {
+    const { app, userId, agent } = await owner();
+    const planner = ((await app.query(api.app.listApiKeys, {})) as any[]).find((k) => k.name === "planner");
+    await app.mutation(api.app.setToolPolicy, { apiKeyId: planner.id, toolName: "add_task", rule: "ask" });
+    const call = { title: "Book flights" };
+    const expiresAt = Date.now() - 1_000;
+    await importRows("approvals", [
+      {
+        userId,
+        title: "planner wants to call add_task",
+        options: [{ id: "allow", label: "Allow once" }, { id: "deny", label: "Deny" }],
+        reversible: true,
+        expiresAt,
+        requestedBy: { actor: "agent", keyId: planner.id, name: "planner" },
+        source: "policy",
+        tool: "add_task",
+        argsHash: await policyHash({ userId, actor: "agent", keyId: planner.id }, "add_task", call),
+        createdAt: expiresAt - 3_600_000,
+        decidedAt: expiresAt - 60_000,
+        optionId: "allow",
+        decidedBy: "app",
+      },
+    ]);
+    const [allowed] = ((await app.query(api.app.listApprovals, {})) as any).approvals;
+    expect(allowed).toMatchObject({ status: "decided", used: false, decision: { optionId: "allow" } });
+    const late = await toolError(agent, "add_task", { ...call, approvalId: allowed.id });
+    expect(late).toMatchObject({ code: "approval_required", message: expect.stringMatching(/expired/) });
+    const asked = await toolError(agent, "add_task", call);
+    expect(asked.approvalId).not.toBe(allowed.id);
+    expect(await callTool(agent, "get_approval", { approvalId: asked.approvalId })).toMatchObject({ status: "pending", tool: "add_task" });
+    await agent.close();
+  });
+
   test("the REST API refuses an ask with 403 and the approvalId, and documents it", async () => {
     const { app, agentKey } = await owner();
     const planner = ((await app.query(api.app.listApiKeys, {})) as any[]).find((k) => k.name === "planner");
@@ -278,5 +347,115 @@ describe("tool policies", () => {
     const stranger = await appClient();
     await expect(stranger.client.mutation(api.app.setToolPolicy, { apiKeyId: keys[0].id, toolName: "*", rule: "deny" })).rejects.toThrow(/not found/);
     expect(await admin().query(internal.ops.agentsPaused, { userId })).toBe(false);
+  });
+});
+
+/** The few database calls that approvals make, on rows in memory: one user, so an index range is the whole table. */
+function memoryCtx(): MutationCtx {
+  const tables: Record<string, any[]> = {};
+  const rows = (table: string) => (tables[table] ??= []);
+  const byId = (id: string) => Object.values(tables).flat().find((row) => row._id === id) ?? null;
+  const db = {
+    normalizeId: (_table: string, id: string) => id,
+    get: async (id: string) => byId(id),
+    insert: async (table: string, row: object) => {
+      const _id = `${table}:${rows(table).length + 1}`;
+      rows(table).push({ _id, ...row });
+      return _id;
+    },
+    patch: async (id: string, fields: object) => void Object.assign(byId(id), fields),
+    query: (table: string) => ({ withIndex: () => ({ collect: async () => rows(table), first: async () => rows(table)[0] ?? null }) }),
+  };
+  return { db } as unknown as MutationCtx;
+}
+
+const AGENT = { userId: "user", actor: "agent", keyId: "key", actorName: "planner" } as unknown as Identity;
+const OWNER: Identity = { userId: "user", actor: "app" };
+
+describe("how long an approval lasts", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("the allowed call runs up to the expiry time and not from then on", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-11-02T12:00:00Z") });
+    const ctx = memoryCtx();
+    const call = { title: "Book flights" };
+    const ask = () => requestForPolicy(ctx, AGENT, "add_task", call, true);
+    const run = (approvalId: string) => usePolicyApproval(ctx, AGENT, "add_task", call, approvalId);
+    const allow = async () => {
+      const { id, expiresAt } = await ask();
+      await decideApproval(ctx, OWNER, { approvalId: id, optionId: "allow" });
+      return { id, expiresAt };
+    };
+
+    const first = await allow();
+    vi.setSystemTime(first.expiresAt - 1);
+    // Until then the same call still points to the approval that is waiting for it.
+    expect((await ask()).id).toBe(first.id);
+    await run(first.id);
+
+    const second = await allow();
+    expect(second.id).not.toBe(first.id);
+    vi.setSystemTime(second.expiresAt);
+    await expect(run(second.id)).rejects.toThrow(/expired/);
+    const third = await ask();
+    expect(third.id).not.toBe(second.id);
+    expect(third.status).toBe("pending");
+  });
+});
+
+describe("the fields a request lists", () => {
+  test.each([
+    ["update_task", { taskId: "#3", title: "New", note: null, labels: ["old"] }, "note, title"],
+    ["update_task", { taskId: "#3" }, "none"],
+    ["update_project", { projectId: "Home", archived: true }, "archived"],
+    ["add_task", { title: "New", projectId: "Home" }, "projectId, title"],
+    ["add_task", { title: "New", proposal: true }, "proposedAt, requestedBy, title"],
+    ["add_task", { title: "New", proposal: false }, "title"],
+    // What the tool changes by itself is listed too, under the names a task has.
+    ["reschedule_task", { taskId: "#3", dueDate: null }, "dueDate, dueTime"],
+    ["set_status", { taskId: "#3", status: "doing" }, "status, completedAt"],
+    ["set_status", { taskId: "#3", status: "todo" }, "status, completedAt, isNow"],
+    ["set_status", { taskId: "#3", status: "done" }, "status, completedAt, isNow, claimedBy, claimExpiresAt"],
+    ["complete_task", { taskId: "#3", proof: { summary: "Sent" } }, "status, completedAt, isNow, claimedBy, claimExpiresAt, proof"],
+    ["set_now", { taskId: "#3", resumeNote: "Step 2" }, "isNow, status, completedAt, resumeNote"],
+    ["set_now", { taskId: null }, "isNow"],
+    ["archive_task", { taskId: "#3" }, "archivedAt, isNow"],
+    ["delete_task", { taskId: "#3" }, "deletedAt, isNow"],
+    ["restore_task", { taskId: "#3" }, "archivedAt, deletedAt"],
+    ["claim_task", { taskId: "#3", minutes: 30 }, "claimedBy, claimExpiresAt"],
+    ["renew_claim", { taskId: "#3", minutes: 30 }, "claimExpiresAt"],
+    ["release_task", { taskId: "#3", note: "Stopped at step 2" }, "claimedBy, claimExpiresAt, resumeNote"],
+    ["request_approval", { taskId: "#3", action: "Send it", options: [], reversible: true }, "expiresAt, action, options, reversible, taskId"],
+    ["request_approval", { action: "Send it", options: [], reversible: true, expiresInMinutes: 30 }, "expiresAt, action, options, reversible"],
+    [
+      "import_backlog",
+      { files: [{ path: "backlog/tasks/task-1.md", content: "" }] },
+      "title, note, status, links, acceptance, plan, proof, completedAt, archivedAt, proposedAt, requestedBy, source, dependsOn",
+    ],
+    [
+      "import_backlog",
+      { files: [], projectId: "Home" },
+      "title, note, status, links, acceptance, plan, proof, completedAt, archivedAt, proposedAt, requestedBy, source, dependsOn, projectId",
+    ],
+  ])("%s %o: %s", async (tool, call, fields) => {
+    const { detail } = await requestForPolicy(memoryCtx(), AGENT, tool, call, true);
+    expect(detail!.split("\n")[0]).toBe(`Fields that will change: ${fields}`);
+  });
+
+  test("many long values share the space, and a value cannot pass for another line of the request", async () => {
+    const long = "a".repeat(3_000);
+    const call = { title: 'New"\ntitle: "Another', note: long, plan: long, blockedReason: long, resumeNote: "short" };
+    const { detail } = await requestForPolicy(memoryCtx(), AGENT, "add_task", call, true);
+    expect(detail!.length).toBeLessThanOrEqual(4_000);
+    const lines = detail!.split("\n");
+    expect(lines.filter((line) => line.startsWith("title: "))).toEqual([`title: ${JSON.stringify(call.title)}`]);
+    expect(lines).toContain('resumeNote: "short"');
+    for (const name of ["note", "plan", "blockedReason"]) {
+      const [, shown, cut] = new RegExp(`^${name}: "(a+)" \\[(\\d+) characters cut\\]$`, "m").exec(detail!)!;
+      expect(shown!.length, name).toBeGreaterThan(1_000);
+      expect(shown!.length + Number(cut), name).toBe(3_000);
+    }
   });
 });

@@ -179,6 +179,10 @@ describe("exit codes", () => {
     expect((await dayhand(agent, ["today"])).code).toBe(0);
     expect((await dayhand(owner, ["agents", "resume"])).code).toBe(0);
     expectFailure(await dayhand(agent, ["agents", "pause", "--json"]), 7, "forbidden");
+    // Webhooks and the calendar feed are the owner's too, their addresses included.
+    for (const command of [["webhook", "list"], ["webhook", "add", "https://hooks.example.invalid/x"], ["calendar"], ["calendar", "on"]]) {
+      expectFailure(await dayhand(agent, [...command, "--json"]), 7, "forbidden");
+    }
 
     expect((await dayhand(owner, ["policy", "set", created.id, "complete_task", "ask"])).code).toBe(0);
     const held = expectFailure(await dayhand(agent, ["done", "1", "--json"]), 7, "approval_required");

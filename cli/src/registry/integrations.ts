@@ -3,10 +3,12 @@
 // importing a plan from Dayhand JSON, iCalendar or Todoist CSV. Each command is
 // one /api/v1 request with the stored key, which must have scope full.
 import { readFile } from "node:fs/promises";
-import { usageError } from "../core/exit.js";
+import { CliError, usageError } from "../core/exit.js";
 import { readStdin } from "../core/io.js";
+import { isCompatible } from "../core/version.js";
 import { requireProjects } from "../projects.js";
 import { formatTimestamp } from "../render/format.js";
+import { OWNER } from "./owner.js";
 import type { CommandSpec, Outcome, RunContext } from "./types.js";
 
 const API = "/api/v1";
@@ -70,6 +72,43 @@ const listKeys = async (ctx: RunContext): Promise<Outcome> => {
 
 const KEY_ID = { name: "keyId", description: "Key id from dayhand key list", required: true };
 
+/** From this version, revoking a key also turns off its webhooks and changes the calendar address it could read. */
+const REVOKE_SERVER_VERSION = "0.15.0";
+
+type Revoked = { calendarAddressChanged?: boolean; webhooksTurnedOff?: Webhook[]; webhooksWithoutKey?: Webhook[] };
+
+/** Whether revoking this key would change the calendar address: the key could read it and the feed is on. */
+async function changesCalendar(ctx: RunContext, keyId: string): Promise<boolean> {
+  const client = await ctx.client();
+  if (!isCompatible((await client.initialize()).version, REVOKE_SERVER_VERSION)) return false;
+  const key = ((await api(ctx, "GET", "/keys")).keys as Key[]).find(({ id }) => id === keyId);
+  if (key?.scope !== "full" || key.revokedAt !== null) return false;
+  try {
+    return (await client.request("GET", "/calendar/feed")).feed !== null;
+  } catch (error) {
+    // An agent key may revoke, but only the owner may keep the address.
+    if (error instanceof CliError && error.code === "forbidden") return false;
+    throw error;
+  }
+}
+
+/** What the revocation ended, and what it leaves for the owner to check. */
+function revokedText(keyId: string, { calendarAddressChanged, webhooksTurnedOff = [], webhooksWithoutKey = [] }: Revoked, keepCalendar: boolean): string {
+  const lines = [`Revoked ${keyId}; it and the keys it created stop working now`];
+  if (webhooksTurnedOff.length > 0) {
+    const what = webhooksTurnedOff.length === 1 ? "1 webhook" : `${webhooksTurnedOff.length} webhooks`;
+    lines.push(`Turned off ${what} it added (dayhand webhook enable <webhookId> turns one back on):`, ...webhooksTurnedOff.map((hook) => `  ${webhookState(hook)}`));
+  }
+  if (webhooksWithoutKey.length > 0) {
+    const what = webhooksWithoutKey.length === 1 ? "1 older webhook has" : `${webhooksWithoutKey.length} older webhooks have`;
+    lines.push(`${what} no recorded key and may be this key's; nothing was changed. Remove what you do not know:`);
+    for (const hook of webhooksWithoutKey) lines.push(`  ${webhookState(hook)}`, `      dayhand webhook rm ${hook.id}`);
+  }
+  if (calendarAddressChanged) lines.push("The calendar address changed; the old one stopped working. Your subscribed calendars need the new one: dayhand calendar");
+  if (keepCalendar) lines.push("The calendar address stays the same, and this key could read it. To change it later: dayhand calendar rotate");
+  return lines.join("\n");
+}
+
 const keyCommand: CommandSpec = {
   name: "key",
   schema: "api-key-list.schema.json",
@@ -114,14 +153,27 @@ const keyCommand: CommandSpec = {
     {
       name: "revoke",
       schema: "api-key-revoke.schema.json",
-      summary: "Revoke a key; the keys it created stop working too",
+      summary: "Revoke a key; the keys it created stop working too, and the webhooks it added are turned off",
+      description:
+        "A full key could read the calendar address, so that changes too: on a terminal it asks first, with --yes it changes. Webhooks from before backend 0.15.0 " +
+        "do not say which key added them: they stay as they are and are listed with the command that removes them. Earlier backends only stop the keys.",
       args: [KEY_ID],
       tools: ["/api/v1/keys"],
       examples: ["dayhand key revoke <keyId> --yes"],
       run: async (ctx, args) => {
+        const keyId = args.keyId as string;
         await confirm(ctx, "Revoke this key? Whatever uses it stops working.", "revoking a key");
-        const value = await api(ctx, "DELETE", `/keys/${encodeURIComponent(args.keyId as string)}`);
-        return { value, view: { kind: "text", text: `Revoked ${args.keyId}; it and the keys it created stop working now` } };
+        const asks = !ctx.yes && !ctx.dryRun && (await changesCalendar(ctx, keyId));
+        const keepCalendar =
+          asks && !(await ctx.confirm("Change your calendar address too? This key could read it; your subscribed calendars will need the new one."));
+        const value = await api(ctx, "DELETE", `/keys/${encodeURIComponent(keyId)}${keepCalendar ? "?keepCalendar=true" : ""}`);
+        if (value.calendarAddressChanged === undefined && !ctx.dryRun) {
+          ctx.out.warn({
+            code: "old_server",
+            message: `This server is older than ${REVOKE_SERVER_VERSION}: webhooks the key added stay on and the calendar address it could read stays the same; check dayhand webhook list and dayhand calendar rotate`,
+          });
+        }
+        return { value, view: { kind: "text", text: revokedText(keyId, value, keepCalendar) } };
       },
     },
   ],
@@ -129,9 +181,10 @@ const keyCommand: CommandSpec = {
 
 // ---- Webhooks ----
 
+const webhookState = (hook: Webhook) => `${hook.id}  ${hook.url}  ${hook.enabled ? "on" : `OFF: ${hook.disabledReason ?? "turned off"}`}`;
+
 function webhookLine(hook: Webhook): string {
-  const state = hook.enabled ? "on" : `OFF: ${hook.disabledReason ?? "turned off"}`;
-  const lines = [`${hook.id}  ${hook.url}  ${state}`, `    events: ${hook.events.join(", ")}`];
+  const lines = [webhookState(hook), `    events: ${hook.events.join(", ")}`];
   if (hook.description) lines.push(`    ${hook.description}`);
   if (hook.failureStreak > 0) lines.push(`    ${hook.failureStreak} failed deliveries in a row`);
   return lines.join("\n");
@@ -156,7 +209,7 @@ const webhookCommand: CommandSpec = {
   name: "webhook",
   schema: "webhook-list.schema.json",
   summary: "Webhooks: HTTPS addresses that get a signed message for every task change (same as dayhand webhook list)",
-  description: `Messages follow Standard Webhooks (webhook-id, webhook-timestamp, webhook-signature); see docs/webhooks.md. ${NEEDS}`,
+  description: `Messages follow Standard Webhooks (webhook-id, webhook-timestamp, webhook-signature); see docs/webhooks.md. ${OWNER} ${NEEDS}`,
   tools: ["/api/v1/webhooks"],
   examples: ["dayhand webhook list", "dayhand webhook add https://n8n.example.com/webhook/dayhand --event task.completed", "dayhand webhook deliveries <webhookId>"],
   run: listWebhooks,
@@ -210,7 +263,7 @@ const webhookCommand: CommandSpec = {
     {
       name: "enable",
       schema: "webhook-one.schema.json",
-      summary: "Turn a webhook back on after it was turned off for failing",
+      summary: "Turn a webhook back on after it was turned off for failing or with its key",
       args: [WEBHOOK_ID],
       tools: ["/api/v1/webhooks"],
       examples: ["dayhand webhook enable <webhookId>"],

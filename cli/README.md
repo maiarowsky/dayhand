@@ -116,7 +116,8 @@ npm pack                                      # create the release tarball local
 The tests never touch the real keychain or config folder: every run gets its own
 `DAYHAND_CONFIG_DIR` and keys go to a file. `tests/tty.test.ts` drives prompts and `$EDITOR` on a
 real pseudo-terminal with node-pty, which ships prebuilt binaries for macOS and Windows only;
-on Linux without a build toolchain those tests are skipped. `tests/ui.test.ts` drives `dayhand ui`
-the same way and reads the screen through a headless xterm (`tests/screen.ts`);
+on Linux without a build toolchain those tests are skipped. `tests/terminal.ts` answers yes/no questions
+without one, everywhere. `tests/ui.test.ts` drives `dayhand ui` on the pseudo-terminal and reads the
+screen through a headless xterm (`tests/screen.ts`);
 `DAYHAND_UI_SCREENS=<dir>` saves the screens it checks as text. `tests/shells.test.ts` runs the
 completion scripts in whichever of bash, zsh, PowerShell and fish are installed.

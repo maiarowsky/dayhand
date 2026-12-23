@@ -160,9 +160,15 @@ export const HANDLER_ROUTES: HandlerRoute[] = [
   },
   {
     method: "DELETE", path: "/keys/{keyId}", handler: "revokeKey", operationId: "revokeApiKey", tag: account, scope: "full", response: "api-key-revoke",
+    query: { keepCalendar: v.optional(v.boolean()) },
+    docs: { keepCalendar: "true: keep the calendar address when a full key is revoked (the owner: a cli key). Since 0.15.0." },
     summary: "Revoke an API key (and the keys it created)",
+    description:
+      "The webhooks the key added are turned off. A full key could read the calendar address, so revoking one also replaces that address, unless keepCalendar=true. " +
+      "Webhooks added before 0.15.0 do not say which key added them: they stay as they are and are listed for the owner. Since 0.15.0.",
   },
-  { method: "GET", path: "/webhooks", handler: "listWebhooks", operationId: "listWebhooks", tag: hooks, scope: "full", response: "webhook-list", summary: "Webhooks" },
+  // Only the owner manages webhooks (since 0.15.0): an agent key gets 403 forbidden.
+  { method: "GET", path: "/webhooks", handler: "listWebhooks", operationId: "listWebhooks", tag: hooks, scope: "full", response: "webhook-list", summary: "Webhooks (the owner: a cli key)" },
   {
     method: "POST", path: "/webhooks", handler: "createWebhook", operationId: "createWebhook", tag: hooks, scope: "full", status: 201, response: "webhook-created",
     body: webhookArgs.create,
@@ -171,25 +177,25 @@ export const HANDLER_ROUTES: HandlerRoute[] = [
       events: "Event types to send (default: every task event): task.created, task.updated, task.completed, task.deleted, task.restored, now.changed, approval.decided.",
       description: "What the webhook is for (up to 200 characters).",
     },
-    summary: "Add a webhook; its signing secret is shown once",
+    summary: "Add a webhook; its signing secret is shown once (the owner: a cli key)",
   },
-  { method: "GET", path: "/webhooks/{webhookId}", handler: "getWebhook", operationId: "getWebhook", tag: hooks, scope: "full", response: "webhook-one", summary: "One webhook" },
+  { method: "GET", path: "/webhooks/{webhookId}", handler: "getWebhook", operationId: "getWebhook", tag: hooks, scope: "full", response: "webhook-one", summary: "One webhook (the owner: a cli key)" },
   {
     method: "DELETE", path: "/webhooks/{webhookId}", handler: "deleteWebhook", operationId: "deleteWebhook", tag: hooks, scope: "full", response: "webhook-delete",
-    summary: "Remove a webhook and its delivery log",
+    summary: "Remove a webhook and its delivery log (the owner: a cli key)",
   },
   {
     method: "POST", path: "/webhooks/{webhookId}/test", handler: "testWebhook", operationId: "testWebhook", tag: hooks, scope: "full", status: 202, response: "webhook-test",
-    summary: "Send a webhook.test message now",
+    summary: "Send a webhook.test message now (the owner: a cli key)",
   },
   {
     method: "POST", path: "/webhooks/{webhookId}/enable", handler: "enableWebhook", operationId: "enableWebhook", tag: hooks, scope: "full", response: "webhook-one",
-    summary: "Turn a webhook back on after it was turned off for failing",
+    summary: "Turn a webhook back on after it was turned off for failing or with its API key (the owner: a cli key)",
   },
   {
     method: "GET", path: "/webhooks/{webhookId}/deliveries", handler: "listDeliveries", operationId: "listWebhookDeliveries", tag: hooks, scope: "full", response: "webhook-delivery-list",
     query: webhookArgs.deliveries, docs: { limit: "How many of the newest deliveries, 1 to 200 (default 50)." },
-    summary: "The delivery log: the newest deliveries with every attempt",
+    summary: "The delivery log: the newest deliveries with every attempt (the owner: a cli key)",
   },
   {
     method: "POST", path: "/import", handler: "importPlan", operationId: "importPlan", tag: account, scope: "full", response: "import-result",

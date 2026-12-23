@@ -53,6 +53,11 @@ describe("dayhand ask", () => {
     expect(text).toContain("cannot be undone");
     expect(text).toMatch(/decided o2 \(Wait\) on .*: Monday/);
   });
+
+  test("a detail of several lines stays indented under its request", () => {
+    const text = approvalText({ ...approval, detail: 'Fields that will change: note, title\n\ntitle: "New"' }, "UTC");
+    expect(text).toContain('\n  Fields that will change: note, title\n\n  title: "New"\n  o1: Deploy');
+  });
 });
 
 describe("dayhand add --propose", () => {

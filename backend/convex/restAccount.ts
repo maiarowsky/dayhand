@@ -20,8 +20,8 @@ export const ACCOUNT_HANDLERS: Record<string, RestHandler> = {
     return { status: 201, body: created };
   },
 
-  revokeKey: async (ctx, { identity, params }) => ({
-    body: await ctx.runMutation(internal.apiKeys.revoke, { ...identity, keyId: params.keyId as Id<"apiKeys"> }),
+  revokeKey: async (ctx, { identity, params, query }) => ({
+    body: await ctx.runMutation(internal.apiKeys.revoke, { ...query, ...identity, keyId: params.keyId as Id<"apiKeys"> }),
   }),
 
   listWebhooks: async (ctx, { identity }) => ({ body: { webhooks: await ctx.runQuery(internal.webhooks.list, identity) } }),
