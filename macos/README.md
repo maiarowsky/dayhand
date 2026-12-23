@@ -165,7 +165,7 @@ The code is a Swift package with these application and library targets (test tar
 
 | Target | What it holds |
 |---|---|
-| `DayhandCore` | No UI. Model (`TaskItem`, `Project`, `RepeatRule`, …), rules (`HelmDates`, `Recurrence`, `TaskRules`, `todaySections`, `ReminderRules`, `WhenParser`, `QuickAdd`, `ProjectRules`, `TaskLists`, the history entries of `TaskHistory`), the database (`AppDatabase`, `TaskRepository` and `ProjectStore` on GRDB), sync (`OutboxProcessor`, `SnapshotMerger`, `ProjectMerger`, `ConvexRemote`, `SyncEngine`, `TaskHistorySync`, `PlanHealthSync`, `AgentInbox`), agent work (`AcceptanceItem`, `TaskProof`, `PlanHealth`, `HealthSummary`), sign-in (`PairingInput`, `PairingAPI`, `DeviceTokens`, `KeychainCredentialStore`) and `ReminderPlanner`. |
+| `DayhandCore` | No UI. Model (`TaskItem`, `Project`, `RepeatRule`, …), rules (`HelmDates`, `Recurrence`, `TaskRules`, `todaySections`, `ReminderRules`, `WhenParser`, `QuickAdd`, `ProjectRules`, `TaskLists`, the history entries of `TaskHistory`), the database (`AppDatabase`, `TaskRepository` and `ProjectStore` on GRDB), sync (`OutboxProcessor`, `SnapshotMerger`, `ProjectMerger`, `ConvexRemote`, `SyncEngine`, `TaskHistorySync`, `PlanHealthSync`, `AgentInbox`), agent work (`AcceptanceItem`, `TaskProof`, `PlanHealth`, `HealthSummary`), sign-in (`PairingInput`, `PairingAPI`, `PlanSwitch`, `DeviceTokens`, `KeychainCredentialStore`) and `ReminderPlanner`. |
 | `DayhandUpdates` | Updates on Sparkle: the configuration from `Info.plist`, the update state machine, release notes as text, the install note, and `Updater` (Sparkle's user driver). macOS only, so the core stays free of it. |
 | `DayhandLocalization` | The texts: the string catalog `Localizable.xcstrings` (English is the source and the keys), the `.lproj` folders compiled from it, `tr(…)`, choosing the language (`Localization`) and days and times in the region's style (`DateText`). |
 | `DayhandUI` | The SwiftUI app: `AppModel`, the windows and views, the quick add panel, the notifications, the update button and window. |
@@ -198,8 +198,8 @@ waits, the status line says how many.
 not used before the user agrees to **Replace the plan on this Mac?**, which says how many tasks, projects and waiting
 changes go (`PlanSwitch`, the Android app's rule). Once the new server has taken the code, the old server's last round
 is cancelled and waited for (after **Disconnect** too, a **Sync Now** included), the plan and the outbox are erased,
-and only then the new sign-in is stored and the first round runs, so no change reaches a server it was not made for. **Cancel** or a refused code changes nothing. A plan that never had a server goes to the first one without
-a question.
+and only then the new sign-in is stored and the first round runs, so no change reaches a server it was not made for.
+**Cancel** or a refused code changes nothing. A plan that never had a server goes to the first one without a question.
 
 **Coming soon: cheaper live updates.** Automatic polling starts at 60 seconds while the app is active and has a
 visible window. Every three unchanged merges double that interval (120, 240, then at most 300 seconds). A changed
