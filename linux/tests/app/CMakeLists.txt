@@ -10,6 +10,7 @@ function(dayhand_app_test name)
 endfunction()
 
 dayhand_app_test(tst_app)
+dayhand_app_test(tst_connect)
 
 # Notifications and the tray talk to services on the session bus, and the tray needs a real windowing platform
 # (the offscreen one has none), so these run as clients of a headless Weston on a private bus, with fake desktop

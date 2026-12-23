@@ -17,10 +17,12 @@ OutboxProcessor::OutboxProcessor(TaskRepository &store, MutationSender &sender, 
 
 DrainResult OutboxProcessor::drain()
 {
+    QSet<qint64> failed;
+    bool afterFailure = false;
     for (int sent = 0; sent < maxOps; ++sent) {
-        const auto op = store.next();
+        const auto op = next(failed, afterFailure);
         if (!op)
-            return DrainResult::Done;
+            return failed.isEmpty() ? DrainResult::Done : DrainResult::RetryLater;
         const auto args = argsFor(*op);
         if (!args) {
             // "task never reached the server": its add was refused or lost for good.
@@ -40,10 +42,35 @@ DrainResult OutboxProcessor::drain()
             return DrainResult::Unauthorized;
         case SendResult::Kind::Failed:
             store.recordFailure(*op, result.message);
-            return DrainResult::RetryLater;
+            if (afterFailure)
+                return DrainResult::RetryLater;
+            failed.insert(op->seq);
+            break;
         }
+        afterFailure = result.kind == SendResult::Kind::Failed;
     }
     return store.next() ? DrainResult::MoreLeft : DrainResult::Done;
+}
+
+std::optional<OutboxOp> OutboxProcessor::next(const QSet<qint64> &failed, bool afterFailure) const
+{
+    if (failed.isEmpty())
+        return store.next();
+    std::optional<OutboxOp> chosen;
+    QSet<QString> queues;
+    for (const OutboxOp &op : store.pendingOps()) {
+        // One queue for each task and one for the settings, whose changes name no task.
+        const QString queue = op.taskLocalId.value_or(op.mutation);
+        if (queues.contains(queue))
+            continue;
+        queues.insert(queue);
+        if (failed.contains(op.seq) || (chosen && chosen->attempts <= op.attempts))
+            continue;
+        chosen = op;
+        if (!afterFailure)
+            break;
+    }
+    return chosen;
 }
 
 std::optional<QJsonValue> OutboxProcessor::argsFor(const OutboxOp &op) const

@@ -8,14 +8,15 @@
 #include "Translations.h"
 
 #include <QDir>
-#include <QFutureWatcher>
 #include <QStandardPaths>
 #include <QSysInfo>
 #include <QTimeZone>
+#include <QUrl>
 #include <QUuid>
 #include <QtConcurrent>
 
 #include <algorithm>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -74,6 +75,11 @@ AppModel::AppModel(AppEnvironment env, QObject *parent)
     if (!loaded.error.isEmpty())
         showAlert(tr("The keyring could not be read (%1), so Dayhand starts without a server.").arg(loaded.error));
     credential = loaded.credential;
+    // The keyring has one sign-in for this app, whatever folder the plan is in (DAYHAND_DATA_DIR). One for another
+    // server than the plan's is not used.
+    if (credential && PlanSwitch::check(environment.preferences->value(lastServerKey).toString(), credential->serverUrl,
+                                        allTasks.size(), pending))
+        credential.reset();
     if (credential)
         startSession(*credential);
 }
@@ -280,6 +286,9 @@ void AppModel::reload()
             emit trashChanged();
         if (previousDetail != selectedTask())
             emit selectedTaskChanged();
+        // An open question counts what is here and what waits now.
+        if (asked)
+            emit replaceQuestionChanged();
     } catch (const StoreError &error) {
         showAlert(tr("Reading tasks failed: %1").arg(QString::fromStdString(error.what())));
     }
@@ -491,20 +500,85 @@ void AppModel::connectServer(const QString &address, const QString &code)
 {
     if (connectInFlight)
         return;
+    if (const auto replace = PlanSwitch::check(serverUrl(), address, allTasks.size(), pending)) {
+        asked = Asked{*replace, code};
+        emit replaceQuestionChanged();
+        return;
+    }
+    std::optional<PlanSize> agreed;
+    if (PlanSwitch::otherServer(serverUrl(), address)) {
+        // The old session would bring its plan back, or send on what is added while the code is exchanged.
+        stopSession();
+        agreed = PlanSize{};
+    }
+    pair(address, code, agreed);
+}
+
+QString AppModel::replaceQuestion() const
+{
+    if (!asked)
+        return {};
+    const QString oldServer = QUrl(asked->plan.oldServer).authority();
+    const QString newServer = QUrl(asked->plan.newServer).authority();
+    QString text = tr("This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes "
+                      "%n task(s) from this computer. What reached %1 stays there.", nullptr, int(allTasks.size()))
+                       .arg(oldServer, newServer);
+    if (pending > 0)
+        text += u"\n\n"_s + tr("%n change(s) not sent to %1 yet will be lost. To keep them, connect to %1 again.", nullptr,
+                             int(pending)).arg(oldServer);
+    return text;
+}
+
+void AppModel::confirmReplace()
+{
+    if (!asked)
+        return;
+    const Asked agreed = *std::exchange(asked, std::nullopt);
+    emit replaceQuestionChanged();
+    // Ended first: the old session would send the changes on, or bring its plan back.
+    stopSession();
+    reload();
+    pair(agreed.plan.newServer, agreed.code, PlanSize{allTasks.size(), pending});
+}
+
+void AppModel::cancelReplace()
+{
+    if (!asked)
+        return;
+    asked.reset();
+    emit replaceQuestionChanged();
+}
+
+void AppModel::pair(const QString &address, const QString &code, const std::optional<PlanSize> &agreed)
+{
     connectInFlight = true;
     emit connectingChanged();
     CredentialStore *store = environment.credentials.get();
-    const QString name = environment.deviceName;
-    auto *watcher = new QFutureWatcher<ConnectResult>(this);
-    connect(watcher, &QFutureWatcher<ConnectResult>::finished, this, [this, watcher] {
-        finishConnect(watcher->result());
-        watcher->deleteLater();
-    });
-    // The pairing call waits for the network, so it runs off the UI thread with its own network access.
-    watcher->setFuture(QtConcurrent::run([store, address, code, name] {
+    // The network and the keyring can take long, so both are used off the UI thread (the call with its own network
+    // access). The plan is cleared in between, on the UI thread, where every other change is made.
+    QtConcurrent::run([address, code, name = environment.deviceName] {
         NetworkTransport transport;
-        return DevicePairing::connect(PairingApi(transport), *store, address, code, name);
-    }));
+        return DevicePairing::exchange(PairingApi(transport), address, code, name);
+    }).then(this, [this, agreed](const ConnectResult &result) {
+        return agreed && result.credential ? clearPlan(result, *agreed) : result;
+    }).then(QtFuture::Launch::Async, [store](const ConnectResult &result) {
+        return DevicePairing::save(*store, result);
+    }).then(this, [this](const ConnectResult &result) { finishConnect(result); });
+}
+
+ConnectResult AppModel::clearPlan(const ConnectResult &accepted, const PlanSize &agreed)
+{
+    try {
+        if (PlanSize{repository->allTasks().size(), repository->pendingCount()} != agreed)
+            return {ConnectError::PlanChanged, {}, {}};
+        repository->eraseAll();
+    } catch (const StoreError &) {
+        return {ConnectError::NotCleared, {}, {}};
+    }
+    // An empty plan is no server's.
+    environment.preferences->remove(lastServerKey);
+    reload();
+    return accepted;
 }
 
 void AppModel::finishConnect(const ConnectResult &result)
@@ -512,10 +586,12 @@ void AppModel::finishConnect(const ConnectResult &result)
     connectInFlight = false;
     emit connectingChanged();
     if (result.error != ConnectError::None || !result.credential) {
+        // The previous connection goes on, also when its session was already ended for another server.
+        if (credential && !worker)
+            startSession(*credential);
         emit connectFinished(DevicePairing::message(result.error, result.retryAfterSeconds));
         return;
     }
-    environment.preferences->setValue(lastServerKey, result.credential->serverUrl);
     environment.preferences->setValue(useOfflineKey, false);
     credential = result.credential;
     startSession(*credential);
@@ -614,6 +690,8 @@ bool AppModel::openLink(const QString &url)
 void AppModel::startSession(const DeviceCredential &paired)
 {
     stopSession();
+    // From here on the plan is this server's, also after Disconnect.
+    environment.preferences->setValue(lastServerKey, paired.serverUrl);
     if (!environment.sync)
         return;
     worker = std::make_unique<SyncWorker>(environment.databasePath, paired);

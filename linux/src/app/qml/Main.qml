@@ -261,6 +261,42 @@ ApplicationWindow {
         onAccepted: app.disconnectServer()
     }
 
+    // Over Connect, before its code is used for another server than the one whose plan is here.
+    Dialog {
+        id: replaceDialog
+        anchors.centerIn: Overlay.overlay
+        title: qsTr("Replace the plan on this computer?")
+        modal: true
+        visible: app.replaceQuestion !== ""
+        width: Math.min(window.width - 32, 420)
+
+        Label {
+            objectName: "replaceQuestion"
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: app.replaceQuestion
+        }
+
+        footer: DialogButtonBox {
+            Button {
+                id: replaceCancel
+                objectName: "replaceCancel"
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+            Button {
+                objectName: "replaceConfirm"
+                text: qsTr("Replace and Connect")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+        }
+
+        // Qt would start on the first button, which can be Replace and Connect: one key too many must not clear a plan.
+        onOpened: replaceCancel.forceActiveFocus()
+        onAccepted: app.confirmReplace()
+        onRejected: app.cancelReplace()
+    }
+
     Dialog {
         id: alertDialog
         anchors.centerIn: Overlay.overlay

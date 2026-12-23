@@ -36,6 +36,7 @@ add_library(dayhand_core STATIC
     src/core/Http.cpp
     src/core/PairingApi.cpp
     src/core/PairingInput.cpp
+    src/core/PlanSwitch.cpp
     src/core/QuickAdd.cpp
     src/core/Recurrence.cpp
     src/core/ReminderPlanner.cpp

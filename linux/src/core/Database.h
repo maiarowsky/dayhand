@@ -53,6 +53,8 @@ public:
     std::optional<OutboxOp> nextOp() const;
     qint64 pendingCount() const;
     void insert(OutboxOp &op);
+    /// Writes what [op] sends (its mutation and arguments); its place in the queue stays.
+    void update(const OutboxOp &op);
     void removeOp(qint64 seq);
     void removeOpsOf(const QString &taskLocalId);
     void recordFailure(qint64 seq, const QString &reason);

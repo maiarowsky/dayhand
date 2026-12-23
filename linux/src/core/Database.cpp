@@ -209,6 +209,11 @@ void Database::insert(OutboxOp &op)
     op.seq = q.lastInsertId().toLongLong();
 }
 
+void Database::update(const OutboxOp &op)
+{
+    run(handle(), u"UPDATE outbox SET mutation = ?, argsJson = ? WHERE seq = ?"_s, {op.mutation, op.argsJson, op.seq});
+}
+
 void Database::removeOp(qint64 seq)
 {
     run(handle(), u"DELETE FROM outbox WHERE seq = ?"_s, {seq});

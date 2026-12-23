@@ -94,13 +94,17 @@ public:
     void acknowledge(const OutboxOp &op, const QJsonValue &value);
     /// The server refused [op] for good: forget it and let the next snapshot repair the row.
     void reject(const OutboxOp &op);
-    void recordFailure(const OutboxOp &op, const QString &reason) { db.recordFailure(op.seq, reason); }
+    /// [op] stays for a later try. The server may have applied it all the same (a lost answer).
+    void recordFailure(const OutboxOp &op, const QString &reason);
 
 private:
     using Change = std::function<void(TaskItem &, qint64)>;
 
     void edit(const QString &localId, const QString &mutation, const QJsonObject &args, const Change &change);
     void updateSettings(const QJsonObject &patch);
+    /// "Now" has moved past the `setNow` changes older than [seq] that still wait: sent later as they are, they
+    /// would move it back. What remains of them is that their task is in progress.
+    void overtakeNow(qint64 seq);
     OutboxOp makeOp(const QString &mutation, const std::optional<QString> &taskLocalId, QJsonObject args, qint64 now,
                     const std::optional<QString> &clientId = std::nullopt);
     void changed();

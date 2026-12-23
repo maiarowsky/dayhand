@@ -313,7 +313,33 @@ void TaskRepository::acknowledge(const OutboxOp &op, const QJsonValue &value)
             db.save(*task);
         }
     }
+    if (op.mutation == Mutations::setNow)
+        overtakeNow(op.seq);
     transaction.commit();
+}
+
+void TaskRepository::recordFailure(const OutboxOp &op, const QString &reason)
+{
+    Transaction transaction(db);
+    db.recordFailure(op.seq, reason);
+    if (op.mutation == Mutations::setNow)
+        overtakeNow(op.seq);
+    transaction.commit();
+}
+
+void TaskRepository::overtakeNow(qint64 seq)
+{
+    for (OutboxOp op : db.pendingOps()) {
+        if (op.mutation != Mutations::setNow || op.seq >= seq)
+            continue;
+        if (!op.taskLocalId) {
+            db.removeOp(op.seq);
+            continue;
+        }
+        op.mutation = Mutations::setStatus;
+        op.argsJson = json::encode(QJsonObject{{u"status"_s, statusWire(TaskStatus::Doing)}, {u"clientId"_s, op.clientId}});
+        db.update(op);
+    }
 }
 
 void TaskRepository::reject(const OutboxOp &op)

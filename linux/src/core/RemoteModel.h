@@ -47,11 +47,12 @@ struct SendResult {
     enum class Kind {
         /// The server applied the mutation (or had already applied it: same `clientId`).
         Applied,
-        /// The server's function refused it for good (bad argument, task gone); resending cannot help.
+        /// The server's function refused it for good, with an error code that says so (bad argument, task gone);
+        /// resending cannot help.
         Rejected,
         /// The token is missing, wrong or expired; keep the change until the user fixes it.
         Unauthorized,
-        /// No answer or a transient server problem; try again later.
+        /// No answer, or an error without such a code (the server is paused, busy or older); try again later.
         Failed,
     };
 

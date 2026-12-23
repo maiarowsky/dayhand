@@ -16,8 +16,9 @@ namespace dayhand::test {
 /**
  * A Dayhand server in memory, behind the same [HttpTransport] the app uses: `/auth/pair`, `/auth/token`, and the
  * app functions over `/api/mutation` and `/api/query`, with the backend's rules that sync depends on (one now task,
- * `clientId` idempotency, the trash, `updatedAt`). It can go offline, lose an answer after applying a change, and
- * revoke the device. The macOS app's FakeServer.swift. No network, no production, synthetic data only.
+ * `clientId` idempotency, the trash, `updatedAt`). A function that refuses a call says why with the backend's error
+ * code. It can go offline, lose an answer after applying a change, fail chosen calls without a code, and revoke the
+ * device. The macOS app's FakeServer.swift. No network, no production, synthetic data only.
  */
 class FakeServer final : public HttpTransport {
 public:
@@ -36,12 +37,19 @@ public:
     HttpReply post(const QUrl &url, const QByteArray &json, const QString &bearer) override;
 
     std::function<qint64()> clock = [] { return qint64(1'800'000'000'000); };
+    /// Where pairing says the functions are.
+    QString convexUrl = cloud;
     bool offline = false;
     bool revoked = false;
     /// The next mutation is applied but its answer never arrives (a dropped connection).
     bool loseNextAnswer = false;
     /// The next mutation is refused with a 503 before it runs (a server hiccup).
     bool failNextMutation = false;
+    /// The answer to a call (function, arguments) that does not run, or nothing to run it.
+    std::function<std::optional<HttpReply>(const QString &, const QJsonObject &)> breakdown;
+    /// How Convex Cloud answers for a paused deployment, a function over its time limit or an unknown argument: an
+    /// error with no code, its text hidden.
+    static HttpReply errorWithoutCode();
     QList<Request> requests;
     QJsonObject settings{{QStringLiteral("timezone"), QStringLiteral("Europe/London")},
                          {QStringLiteral("summaryTime"), QStringLiteral("05:00")},
