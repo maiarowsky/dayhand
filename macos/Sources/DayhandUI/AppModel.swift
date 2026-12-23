@@ -96,6 +96,10 @@ final class AppModel: ObservableObject {
     private let engineBox = EngineBox()
     /// The connected server's sync engine; nil without a pairing.
     private(set) var engine: SyncEngine?
+    /// Which session [engine] belongs to; nil without one.
+    private var session: UUID?
+    /// Runs until the engine of the last session that ended does nothing more.
+    private var ending: Task<Void, Never>?
     private var syncActive = false
     private var clockTimer: Timer?
     private var planTask: Task<Void, Never>?
@@ -502,8 +506,10 @@ final class AppModel: ObservableObject {
      * Pairs this Mac with the server at [address]. The plan of another server is replaced only as [agreed] to (what
      * `.replacesPlan` said): once the new server has taken the code, and before its sign-in is stored, the old session
      * ends and the plan goes with the changes still waiting, so none of them reaches a server it was not made for.
+     * No session starts before the last round of the one before it is over, also when that one ended earlier.
      */
     func connect(address: String, code: String, agreed: PlanReplace? = nil) async -> ConnectOutcome {
+        await ending?.value
         guard let size = try? await repository.planSize() else { return .failed(.storage) }
         let replace = PlanSwitch.check(
             planServer: lastServerUrl, address: address, tasks: size.tasks, pending: size.pending, projects: size.projects
@@ -512,7 +518,7 @@ final class AppModel: ObservableObject {
         let pairing = DevicePairing(api: PairingAPI(transport: transport), store: credentials)
         let name = Host.current().localizedName ?? "Mac"
         let result = await pairing.connect(address: address, code: code, deviceName: name) {
-            if replace != nil { try await self.forgetPlan() }
+            try await self.endSession(erasingPlan: replace != nil)
         }
         switch result {
         case .success(let credential):
@@ -530,11 +536,10 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func forgetPlan() async throws {
-        let ending = engine
+    private func endSession(erasingPlan: Bool) async throws {
         stopSession()
-        await ending?.stopAndWait()
-        try await repository.eraseAll()
+        await ending?.value
+        if erasingPlan { try await repository.eraseAll() }
     }
 
     /// The server whose plan this Mac holds, also while signed out of it.
@@ -612,10 +617,15 @@ final class AppModel: ObservableObject {
             onRevoked: { [weak self] in await self?.signedOut() }
         )
         let remote = ConvexRemote(deploymentUrl: credential.convexUrl, tokens: tokens, transport: transport)
+        let session = UUID()
         let engine = SyncEngine(repository: repository, sender: remote, source: remote, onStatus: { [weak self] status in
-            Task { @MainActor [weak self] in self?.status = status }
+            Task { @MainActor [weak self] in
+                guard let self, self.session == session else { return }
+                self.status = status
+            }
         })
         self.engine = engine
+        self.session = session
         engineBox.set(engine, queries: remote)
         let active = syncActive
         Task {
@@ -628,8 +638,9 @@ final class AppModel: ObservableObject {
     private func stopSession() {
         guard let engine else { return }
         self.engine = nil
+        session = nil
         engineBox.set(nil, queries: nil)
-        Task { await engine.stop() }
+        ending = Task { await engine.stopAndWait() }
     }
 
     /// `401` from `/auth/token`: the device was revoked. The token goes; tasks and waiting changes stay.

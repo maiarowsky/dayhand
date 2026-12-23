@@ -196,9 +196,9 @@ waits, the status line says how many.
 
 **Another server.** The Mac remembers the server of its plan, after **Disconnect** too. A code for another address is
 not used before the user agrees to **Replace the plan on this Mac?**, which says how many tasks, projects and waiting
-changes go (`PlanSwitch`, the Android app's rule). Once the new server has taken the code, the plan and the outbox are
-erased, and only then the new sign-in is stored and the first round runs, so no change reaches a server it was not
-made for. **Cancel** or a refused code changes nothing. A plan that never had a server goes to the first one without
+changes go (`PlanSwitch`, the Android app's rule). Once the new server has taken the code, the old server's last round
+is cancelled and waited for (after **Disconnect** too, a **Sync Now** included), the plan and the outbox are erased,
+and only then the new sign-in is stored and the first round runs, so no change reaches a server it was not made for. **Cancel** or a refused code changes nothing. A plan that never had a server goes to the first one without
 a question.
 
 **Coming soon: cheaper live updates.** Automatic polling starts at 60 seconds while the app is active and has a
@@ -434,7 +434,9 @@ at the end of the sync loop's wait, which unit tests and debug builds did not re
   tasks due in the week, narrowed by the search.
 - **Connecting to another server** (`ConnectTests`, two servers in memory): nothing goes to the new server before the
   user agrees, a refused code keeps the plan, and after a yes neither the old plan nor its waiting changes reach the
-  new server; the same server again asks nothing and gets the waiting changes; the question in English and Polish.
+  new server; a manual round of the old server still running at **Disconnect** neither sends it a task made for the new
+  one nor brings its tasks into an empty plan; the same server again asks nothing and gets the waiting changes; the
+  question in English and Polish.
 - **History presentation and editor texts** (`DayhandUITests`): refresh-key equality and connection-recovery
   classification, placeholders for fresh, cached and local-only history, translated, actor-neutral claim labels,
   the month choices and counts of the repeat editor in English and Polish, and picker days and times that do not

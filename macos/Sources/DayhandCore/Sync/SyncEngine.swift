@@ -36,6 +36,8 @@ public actor SyncEngine {
     private let onStatus: @Sendable (SyncStatus) -> Void
     private let signal = Signal()
     private var loop: Task<Void, Never>?
+    private var manualRound: Task<SyncStatus, Never>?
+    private var stopped = false
     /// A round or a project call is running.
     private var busy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -55,7 +57,7 @@ public actor SyncEngine {
     }
 
     public func start() {
-        guard loop == nil else { return }
+        guard loop == nil, !stopped else { return }
         requestSync()
         onStatus(.connecting)
         loop = Task { [weak self] in
@@ -68,9 +70,12 @@ public actor SyncEngine {
         }
     }
 
+    /// Ends the engine for good: the running round is cancelled, a manual one too, and no other starts.
     public func stop() {
+        stopped = true
         loop?.cancel()
         loop = nil
+        manualRound?.cancel()
         signal.fire()
     }
 
@@ -133,8 +138,12 @@ public actor SyncEngine {
     public func round() async -> SyncStatus {
         await takeTurn()
         defer { passTurn() }
+        guard !stopped else { return .notConnected }
         userActivity()
-        return await runRound()
+        let round = Task { await runRound() }
+        manualRound = round
+        defer { manualRound = nil }
+        return await round.value
     }
 
     private func runRound() async -> SyncStatus {
