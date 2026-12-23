@@ -426,20 +426,28 @@ public final class TaskRepository: Sendable {
     }
 
     /// How much of a plan this Mac holds: every task (the trash included), project and change waiting for the server.
-    public func planSize() async throws -> (tasks: Int, pending: Int, projects: Int) {
-        try await writer.read { db in
-            (try TaskItem.fetchCount(db), try OutboxOp.fetchCount(db), try Project.fetchCount(db))
-        }
+    public func planSize() async throws -> PlanSize {
+        try await writer.read { db in try Self.planSize(db) }
     }
 
-    /// Forgets every task, project, history and waiting change (before connecting to another server).
-    public func eraseAll() async throws {
+    private static func planSize(_ db: Database) throws -> PlanSize {
+        (try TaskItem.fetchCount(db), try OutboxOp.fetchCount(db), try Project.fetchCount(db))
+    }
+
+    /**
+     * Forgets every task, project, history and waiting change (before connecting to another server). With a [size], a
+     * plan that is no longer of that size stays whole and the answer is false.
+     */
+    @discardableResult
+    public func eraseAll(ifStill size: PlanSize? = nil) async throws -> Bool {
         try await writer.write { db in
+            if let size, try Self.planSize(db) != size { return false }
             _ = try TaskItem.deleteAll(db)
             _ = try Project.deleteAll(db)
             _ = try TaskEvent.deleteAll(db)
             _ = try OutboxOp.deleteAll(db)
             _ = try db.execute(sql: "DELETE FROM meta")
+            return true
         }
     }
 

@@ -108,6 +108,7 @@ struct ConnectView: View {
         case .notDayhand: return tr("Something answered at that address, but it is not a Dayhand server.")
         case .serverError: return tr("The server has a problem. Try again later.")
         case .storage: return tr("The sign-in could not be saved in the Keychain.")
+        case .planChanged: return tr("The plan on this Mac changed while connecting, so nothing was cleared. Connect again with a new code.")
         }
     }
 }

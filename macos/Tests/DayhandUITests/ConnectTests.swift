@@ -9,11 +9,11 @@ import Testing
 struct ConnectTests {
     private let servers = TwoServers()
 
-    private func makeModel() throws -> AppModel {
+    private func makeModel(_ credentials: CredentialStore = MemoryCredentialStore()) throws -> AppModel {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         defaults.register(defaults: [AppModel.Keys.useOffline: true, AppModel.Keys.language: "en"])
         return AppModel(AppEnvironment(
-            database: try AppDatabase.inMemory(), credentials: MemoryCredentialStore(), notifications: false,
+            database: try AppDatabase.inMemory(), credentials: credentials, notifications: false,
             defaults: defaults, transport: servers
         ))
     }
@@ -124,6 +124,108 @@ struct ConnectTests {
         #expect(model.status == .notConnected)
     }
 
+    private func question(_ model: AppModel) async throws -> PlanReplace {
+        guard case .replacesPlan(let replace) = await model.connect(address: TwoServers.new, code: TwoServers.code) else {
+            throw URLError(.badServerResponse)
+        }
+        return replace
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aTaskAddedWhileTheNewServerTakesTheCodeKeepsThePlanAndTheOldServer() async throws {
+        let store = MemoryCredentialStore()
+        let model = try makeModel(store)
+        #expect(await model.connect(address: TwoServers.old, code: TwoServers.code) == .connected)
+        try await eventually { isSynced(model) }
+        servers.down = [TwoServers.old]
+        try await model.repository.add(title: "Waits", dueDate: nil, dueTime: nil)
+        let agreed = try await question(model)
+        let repository = model.repository
+        servers.whilePairing { _ = try await repository.add(title: "Added meanwhile", dueDate: nil, dueTime: nil) }
+
+        #expect(await model.connect(address: TwoServers.new, code: TwoServers.code, agreed: agreed) == .failed(.planChanged))
+        #expect(Set(try await repository.allTasks().map(\.title)) == ["Waits", "Added meanwhile"])
+        #expect(try await repository.pendingOps().count == 2)
+        #expect(model.credential?.serverUrl == TwoServers.old)
+        #expect(try store.load()?.serverUrl == TwoServers.old)
+
+        servers.down = []
+        await model.syncNow()
+        #expect(servers.added(to: TwoServers.old) == ["Waits", "Added meanwhile"])
+        #expect(try await repository.pendingOps().isEmpty)
+        #expect(servers.added(to: TwoServers.new).isEmpty)
+        #expect(servers.calls(to: TwoServers.new) == 1) // The code, nothing else.
+        model.disconnect()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aTaskAddedToAnEmptyPlanWhileTheNewServerTakesTheCodeStaysWithTheOldServer() async throws {
+        let store = MemoryCredentialStore()
+        let model = try makeModel(store)
+        #expect(await model.connect(address: TwoServers.old, code: TwoServers.code) == .connected)
+        try await eventually { isSynced(model) }
+        servers.down = [TwoServers.old]
+        let repository = model.repository
+        servers.whilePairing { _ = try await repository.add(title: "Added meanwhile", dueDate: nil, dueTime: nil) }
+
+        #expect(await model.connect(address: TwoServers.new, code: TwoServers.code) == .failed(.planChanged))
+        #expect(try await repository.allTasks().map(\.title) == ["Added meanwhile"])
+        #expect(try await repository.pendingOps().count == 1)
+        #expect(try store.load()?.serverUrl == TwoServers.old)
+
+        servers.down = []
+        await model.syncNow()
+        #expect(servers.added(to: TwoServers.old) == ["Added meanwhile"])
+        #expect(servers.added(to: TwoServers.new).isEmpty)
+        #expect(servers.calls(to: TwoServers.new) == 1)
+        model.disconnect()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aTaskAddedWhileTheSameServerTakesTheCodeReachesIt() async throws {
+        let model = try makeModel()
+        #expect(await model.connect(address: TwoServers.old, code: TwoServers.code) == .connected)
+        try await model.repository.add(title: "Before", dueDate: nil, dueTime: nil)
+        let repository = model.repository
+        servers.whilePairing { _ = try await repository.add(title: "Added meanwhile", dueDate: nil, dueTime: nil) }
+        #expect(await model.connect(address: TwoServers.old, code: TwoServers.code) == .connected)
+        try await eventually { servers.added(to: TwoServers.old) == ["Before", "Added meanwhile"] }
+        #expect(try await repository.allTasks().count == 2)
+        model.disconnect()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func theOldServerStillSyncsAfterEveryFailedConnection() async throws {
+        let store = RefusingStore()
+        let model = try makeModel(store)
+        #expect(await model.connect(address: TwoServers.old, code: TwoServers.code) == .connected)
+        try await model.repository.add(title: "Before", dueDate: nil, dueTime: nil)
+        try await eventually { try await model.repository.pendingOps().isEmpty && isSynced(model) }
+
+        var agreed = try await question(model)
+        #expect(await model.connect(address: TwoServers.new, code: "AAAA-AAAA-AAAA", agreed: agreed) == .failed(.invalidCode))
+        try await model.repository.add(title: "After a refused code", dueDate: nil, dueTime: nil)
+        try await eventually { servers.added(to: TwoServers.old).last == "After a refused code" }
+        try await eventually { try await model.repository.pendingOps().isEmpty }
+
+        servers.down = [TwoServers.new]
+        agreed = try await question(model)
+        #expect(await model.connect(address: TwoServers.new, code: TwoServers.code, agreed: agreed) == .failed(.unreachable))
+        try await model.repository.add(title: "After no answer", dueDate: nil, dueTime: nil)
+        try await eventually { servers.added(to: TwoServers.old).last == "After no answer" }
+        try await eventually { try await model.repository.pendingOps().isEmpty }
+
+        servers.down = []
+        store.refuses = true
+        agreed = try await question(model)
+        #expect(await model.connect(address: TwoServers.new, code: TwoServers.code, agreed: agreed) == .failed(.storage))
+        try await model.repository.add(title: "After a refused sign-in", dueDate: nil, dueTime: nil)
+        try await eventually { servers.added(to: TwoServers.old).last == "After a refused sign-in" }
+        #expect(servers.added(to: TwoServers.new).isEmpty)
+        #expect(model.credential?.serverUrl == TwoServers.old)
+        model.disconnect()
+    }
+
     @Test func theSameServerAgainAsksNothingAndGetsTheWaitingChanges() async throws {
         let model = try makeModel()
         #expect(await model.connect(address: TwoServers.old, code: TwoServers.code) == .connected)
@@ -156,8 +258,28 @@ struct ConnectTests {
     }
 }
 
-/// Two servers in memory: they pair, take new tasks and send them back in the snapshot. Each can go down, and the old
-/// one can hold its answers to one function; a held request that is cancelled throws, as `URLSession` does.
+/// A Keychain that can refuse to store a sign-in.
+private final class RefusingStore: CredentialStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private let kept = MemoryCredentialStore()
+    private var refusing = false
+
+    var refuses: Bool {
+        get { lock.withLock { refusing } }
+        set { lock.withLock { refusing = newValue } }
+    }
+
+    func load() throws -> DeviceCredential? { try kept.load() }
+    func save(_ credential: DeviceCredential) throws {
+        if refuses { throw CredentialError.keychain(-1) }
+        try kept.save(credential)
+    }
+    func delete() throws { try kept.delete() }
+}
+
+/// Two servers in memory: they pair, take new tasks (one sent again only once, by its `clientId`) and send them back in
+/// the snapshot. Each can go down, and the old one can hold its answers to one function; a held request that is
+/// cancelled throws, as `URLSession` does.
 private final class TwoServers: HTTPTransport, @unchecked Sendable {
     static let old = "https://old.convex.site"
     static let new = "https://new.convex.site"
@@ -169,6 +291,7 @@ private final class TwoServers: HTTPTransport, @unchecked Sendable {
     private var unreachable: Set<String> = []
     private var heldFunction: String?
     private var held = 0
+    private var duringPairing: (@Sendable () async throws -> Void)?
 
     var down: Set<String> {
         get { lock.withLock { unreachable } }
@@ -181,6 +304,9 @@ private final class TwoServers: HTTPTransport, @unchecked Sendable {
     func holdOld(_ function: String) { lock.withLock { heldFunction = function } }
 
     func releaseOld() { lock.withLock { heldFunction = nil } }
+
+    /// Runs [action] once, while a server is answering the next pairing request.
+    func whilePairing(_ action: @escaping @Sendable () async throws -> Void) { lock.withLock { duringPairing = action } }
 
     /// A task made by someone else.
     func addElsewhere(_ title: String, to server: String) { lock.withLock { _ = add(["title": .string(title)], to: server) } }
@@ -199,6 +325,13 @@ private final class TwoServers: HTTPTransport, @unchecked Sendable {
             if isHeld { held += 1 }
             return (answer(server, url.path, body), isHeld)
         }
+        if url.path == "/auth/pair" {
+            let action = lock.withLock {
+                defer { duringPairing = nil }
+                return duringPairing
+            }
+            try await action?()
+        }
         while isHeld, lock.withLock({ heldFunction != nil }) {
             do { try await Task.sleep(nanoseconds: 5_000_000) } catch { throw URLError(.cancelled) }
         }
@@ -206,6 +339,9 @@ private final class TwoServers: HTTPTransport, @unchecked Sendable {
     }
 
     private func add(_ args: JSONValue, to server: String) -> JSONValue {
+        if let id = args["clientId"]?.string, let earlier = tasks[server]?.first(where: { $0["clientId"]?.string == id }) {
+            return earlier
+        }
         let task: JSONValue = [
             "id": .string("task-\((tasks[server] ?? []).count + 1)"), "clientId": args["clientId"] ?? .null,
             "title": args["title"] ?? "", "status": "todo", "createdAt": 1, "updatedAt": 1,

@@ -702,6 +702,8 @@
 	<string>名前を入力してください。</string>
 	<key>The note is too long.</key>
 	<string>メモが長すぎます。</string>
+	<key>The plan on this Mac changed while connecting, so nothing was cleared. Connect again with a new code.</key>
+	<string>接続中にこの Mac のプランが変更されたため、何も消去しませんでした。新しいコードでもう一度接続してください。</string>
 	<key>The reminders are not valid.</key>
 	<string>リマインダーが正しくありません。</string>
 	<key>The repeat rule is not valid.</key>

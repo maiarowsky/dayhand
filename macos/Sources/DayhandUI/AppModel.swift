@@ -504,21 +504,40 @@ final class AppModel: ObservableObject {
 
     /**
      * Pairs this Mac with the server at [address]. The plan of another server is replaced only as [agreed] to (what
-     * `.replacesPlan` said): once the new server has taken the code, and before its sign-in is stored, the old session
-     * ends and the plan goes with the changes still waiting, so none of them reaches a server it was not made for.
-     * No session starts before the last round of the one before it is over, also when that one ended earlier.
+     * `.replacesPlan` said): its session ends before the code is sent, and the plan goes, with the changes still
+     * waiting, once the new server has taken the code and only if nothing was changed meanwhile. So no change reaches a
+     * server it was not made for or goes unasked. Without a new sign-in the session with the old server goes on.
      */
     func connect(address: String, code: String, agreed: PlanReplace? = nil) async -> ConnectOutcome {
+        let outcome = await pair(address: address, code: code, agreed: agreed)
+        if outcome != .connected, engine == nil, let credential { startSession(credential) }
+        return outcome
+    }
+
+    private func pair(address: String, code: String, agreed: PlanReplace?) async -> ConnectOutcome {
         await ending?.value
-        guard let size = try? await repository.planSize() else { return .failed(.storage) }
-        let replace = PlanSwitch.check(
-            planServer: lastServerUrl, address: address, tasks: size.tasks, pending: size.pending, projects: size.projects
-        )
-        if let replace, replace != agreed { return .replacesPlan(replace) }
+        let planServer = lastServerUrl
+        func question(_ size: PlanSize) -> ConnectOutcome? {
+            let replace = PlanSwitch.check(
+                planServer: planServer, address: address, tasks: size.tasks, pending: size.pending, projects: size.projects
+            )
+            return replace.flatMap { $0 == agreed ? nil : .replacesPlan($0) }
+        }
+        guard var size = try? await repository.planSize() else { return .failed(.storage) }
+        if let question = question(size) { return question }
+        let switches = PlanSwitch.otherServer(planServer: planServer, address: address) != nil
+        if switches {
+            await endSession()
+            guard let left = try? await repository.planSize() else { return .failed(.storage) }
+            size = left
+            if let question = question(size) { return question }
+        }
+        let plan = size
         let pairing = DevicePairing(api: PairingAPI(transport: transport), store: credentials)
         let name = Host.current().localizedName ?? "Mac"
         let result = await pairing.connect(address: address, code: code, deviceName: name) {
-            try await self.endSession(erasingPlan: replace != nil)
+            await self.endSession()
+            if switches, try await !self.repository.eraseAll(ifStill: plan) { throw ConnectError.planChanged }
         }
         switch result {
         case .success(let credential):
@@ -529,17 +548,13 @@ final class AppModel: ObservableObject {
             connectPrefill = nil
             startSession(credential)
             return .connected
-        case .failure(let error):
-            // The old session had ended, but the new sign-in could not be stored: the old server stays.
-            if engine == nil, let credential { startSession(credential) }
-            return .failed(error)
+        case .failure(let error): return .failed(error)
         }
     }
 
-    private func endSession(erasingPlan: Bool) async throws {
+    private func endSession() async {
         stopSession()
         await ending?.value
-        if erasingPlan { try await repository.eraseAll() }
     }
 
     /// The server whose plan this Mac holds, also while signed out of it.

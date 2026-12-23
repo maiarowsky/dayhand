@@ -19,7 +19,9 @@ Dayhand). **Not now** keeps everything on this Mac until you connect; what you a
 on the server. When the server revokes the Mac, Today says so, and the tasks and waiting changes stay.
 
 A code for **another server** than the one whose plan is on the Mac first asks **Replace the plan on this
-Mac?**, with how many tasks, projects and waiting changes would go. **Cancel** keeps everything.
+Mac?**, with how many tasks, projects and waiting changes would go. **Cancel** keeps everything. If you
+add or change something while the Mac is connecting, nothing is cleared, the Mac stays with the previous
+server, and you connect again with a new code.
 
 ## The window
 

@@ -107,12 +107,14 @@ public enum ConnectError: Error, Hashable, Sendable {
     case notDayhand
     case serverError
     case storage
+    /// The plan changed while the new server took the code, so it was not replaced.
+    case planChanged
 }
 
 /**
  * Pairs this Mac with a server: checks the input, exchanges the one-time code for a device token
  * (`POST /auth/pair`) and stores it. Nothing is stored unless the server accepted the code; [beforeStoring] runs in
- * between, and when it fails nothing is stored either.
+ * between, and when it fails nothing is stored either; a `ConnectError` it throws is the reason given.
  */
 public struct DevicePairing: Sendable {
     /// The backend accepts 1 to 100 characters (`deviceName` in docs/pairing.md).
@@ -144,6 +146,8 @@ public struct DevicePairing: Sendable {
             do {
                 try await beforeStoring()
                 try store.save(credential)
+            } catch let error as ConnectError {
+                return .failure(error)
             } catch {
                 return .failure(.storage)
             }

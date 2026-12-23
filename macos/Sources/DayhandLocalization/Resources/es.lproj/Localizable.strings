@@ -702,6 +702,8 @@
 	<string>El nombre no puede estar vacío.</string>
 	<key>The note is too long.</key>
 	<string>La nota es demasiado larga.</string>
+	<key>The plan on this Mac changed while connecting, so nothing was cleared. Connect again with a new code.</key>
+	<string>El plan de este Mac cambió durante la conexión, así que no se borró nada. Conéctate de nuevo con un código nuevo.</string>
 	<key>The reminders are not valid.</key>
 	<string>Los recordatorios no son válidos.</string>
 	<key>The repeat rule is not valid.</key>
