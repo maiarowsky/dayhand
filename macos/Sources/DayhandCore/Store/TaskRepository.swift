@@ -487,15 +487,8 @@ public final class TaskRepository: Sendable {
         if changed { onOutboxChanged() }
     }
 
-    private static let nextOccurrenceMark = "repeat-"
-
     private static func nextOccurrencePrefix(_ localId: String) -> String {
-        nextOccurrenceMark + SHA256.hash(data: Data(localId.utf8)).map { String(format: "%02x", $0) }.joined() + "-"
-    }
-
-    /// Whether [localId] is a next occurrence this Mac made when the task [parent] was completed.
-    static func isNextOccurrence(_ localId: String, of parent: String) -> Bool {
-        localId.hasPrefix(nextOccurrenceMark) && localId.hasPrefix(nextOccurrencePrefix(parent))
+        "repeat-" + SHA256.hash(data: Data(localId.utf8)).map { String(format: "%02x", $0) }.joined() + "-"
     }
 
     /// A next occurrence made without a server: the locally stored fields on the next date, with the checklist unticked.
@@ -568,8 +561,7 @@ extension TaskRepository: OutboxStore {
             }
             // The next occurrence shown since a completion becomes the server's, or goes when the server made none
             // (the task was already done elsewhere, or its rule changed there).
-            guard op.mutation == Mutations.complete, let shown = JSONValue.decode(op.argsJson)?[Mutations.shownNext]?.string,
-                  var next = try TaskItem.fetchOne(db, key: shown), next.serverId == nil else { return }
+            guard let shown = op.shownNext, var next = try TaskItem.fetchOne(db, key: shown), next.serverId == nil else { return }
             if let serverId = value["next"]?["id"]?.string {
                 if let arrived = try TaskItem.filter(Column("serverId") == serverId).fetchOne(db) {
                     // A snapshot read while the answer was lost brought it already: the changes made here move onto it.

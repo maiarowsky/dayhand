@@ -324,6 +324,11 @@ public struct OutboxOp: Hashable, Sendable, FetchableRecord, MutablePersistableR
     public mutating func didInsert(_ inserted: InsertionSuccess) {
         seq = inserted.rowID
     }
+
+    /// The local id of the next occurrence this waiting completion shows; nil for every other change.
+    var shownNext: String? {
+        mutation == Mutations.complete ? JSONValue.decode(argsJson)?[Mutations.shownNext]?.string : nil
+    }
 }
 
 /// Mutations of the app layer (`backend/convex/app.ts`): the outbox sends the task changes and the settings, the

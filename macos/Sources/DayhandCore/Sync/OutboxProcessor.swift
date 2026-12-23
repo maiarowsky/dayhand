@@ -111,9 +111,8 @@ public struct OutboxProcessor: Sendable {
     private func waits(_ op: OutboxOp, for stuck: [OutboxOp]) async throws -> Bool {
         if Self.acrossTasks.contains(op.mutation), stuck.contains(where: { $0.mutation == op.mutation }) { return true }
         guard let localId = op.taskLocalId else { return false }
-        let tasks = stuck.compactMap(\.taskLocalId)
-        if tasks.contains(localId) { return true }
-        guard tasks.contains(where: { TaskRepository.isNextOccurrence(localId, of: $0) }) else { return false }
+        if stuck.contains(where: { $0.taskLocalId == localId }) { return true }
+        guard stuck.contains(where: { $0.shownNext == localId }) else { return false }
         return try await store.serverIdOf(localId) == nil
     }
 

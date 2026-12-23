@@ -130,9 +130,7 @@ public struct DirtyFields: Sendable {
         for op in pending {
             if op.mutation == Mutations.setNow { nowEverywhere = true }
             // The next occurrence a waiting completion shows stays until the server answers; no field of it is kept.
-            if op.mutation == Mutations.complete, let shown = JSONValue.decode(op.argsJson)?[Mutations.shownNext]?.string {
-                if byTask[shown] == nil { byTask[shown] = [] }
-            }
+            if let shown = op.shownNext, byTask[shown] == nil { byTask[shown] = [] }
             guard let localId = op.taskLocalId else { continue }
             var fields = DirtyFields.fields(of: op)
             // Refused for its project, the change goes again without it: the server's project stands.

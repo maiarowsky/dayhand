@@ -407,6 +407,66 @@ struct OfflineRepeatTests {
         #expect(local.contains { $0.title == "Water the plants, renamed" })
     }
 
+    @Test func aChangeToAShownOccurrenceWaitsThoughTheTaskBeforeItBecameTheServersRow() async throws {
+        let (repo, engine, _) = try setUp(repeatsOnMac: false)
+        let t = try await repo.add(title: "Daily", dueDate: "2026-10-22", dueTime: nil)
+        try await repo.setRepeat(t.localId, RepeatRule(every: .day))
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+        try await repo.complete(t.localId)
+        let first = try #require(try await repo.allTasks().first { $0.status == .todo })
+        server.loseNextAnswer = true
+        guard case .offline = await engine.round() else { Issue.record("expected offline"); return }
+        let arrived = try #require(try await repo.allTasks().first { $0.status == .todo && $0.serverId != nil })
+        #expect(arrived.localId != first.localId)
+        let known = Set(try await repo.allTasks().map(\.localId))
+        try await repo.complete(first.localId)
+        let second = try #require(try await repo.allTasks().first { !known.contains($0.localId) })
+        try await repo.rename(second.localId, to: "Daily, renamed")
+
+        // The server answers the first completion now and keeps failing the one of its next task.
+        let arrivedId = try #require(arrived.serverId)
+        server.failsOn = "\"\(arrivedId)\""
+        for _ in 0..<(OutboxProcessor.patience + 2) {
+            guard case .offline = await engine.round() else { Issue.record("expected offline"); return }
+        }
+        let waiting = try await repo.pendingOps()
+        #expect(waiting.map(\.mutation) == [Mutations.complete, Mutations.update])
+        #expect(waiting.map(\.taskLocalId) == [arrived.localId, second.localId])
+        #expect(try await repo.task(second.localId)?.title == "Daily, renamed")
+        #expect(server.allTasks.count == 2)
+
+        server.failsOn = nil
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+        #expect(try await repo.pendingOps().isEmpty)
+        #expect(server.allTasks.count == 3)
+        #expect(server.task(titled: "Daily, renamed")?["dueDate"] == "2026-10-24")
+        #expect(server.task(titled: "Daily, renamed")?["status"] == "todo")
+        #expect(try await repo.task(second.localId)?.serverId == server.task(titled: "Daily, renamed")?["id"]?.string)
+    }
+
+    @Test func anOccurrenceMadeWithoutAServerDoesNotWaitForTheTaskBeforeIt() async throws {
+        let (repo, engine, _) = try setUp()
+        let t = try await repo.add(title: "Daily", dueDate: "2026-10-22", dueTime: nil)
+        try await repo.setRepeat(t.localId, RepeatRule(every: .day))
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+        server.failsOn = "Late note"
+        try await repo.setResumeNote(t.localId, "Late note")
+        try await repo.complete(t.localId)
+        let next = try #require(try await repo.allTasks().first { $0.status == .todo })
+        for _ in 0..<OutboxProcessor.patience {
+            guard case .offline = await engine.round() else { Issue.record("expected offline"); return }
+        }
+        #expect(server.allTasks.filter { $0["clientId"] == .string(next.localId) }.map { $0["dueDate"] } == ["2026-10-23"])
+        #expect(try await repo.pendingOps().map(\.mutation) == [Mutations.update, Mutations.update, Mutations.complete])
+        #expect(try await repo.pendingOps().allSatisfy { $0.taskLocalId == t.localId })
+
+        server.failsOn = nil
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+        #expect(try await repo.pendingOps().isEmpty)
+        #expect(server.allTasks.count == 2)
+        #expect(server.allTasks.filter { $0["status"] == "done" }.map { $0["resumeNote"] } == ["Late note"])
+    }
+
     @Test func aServerOlderThanTheCompletionDayStillTakesTheCompletion() async throws {
         let (repo, engine, _) = try setUp(repeatsOnMac: false)
         server.takesCompletedOn = false
