@@ -285,6 +285,50 @@ class UnknownPlanTest {
         assertNull(asked)
     }
 
+    /** A second server took one of the first one's two tasks and a new one, but keeps refusing the other; then the first is back. */
+    private suspend fun returnFromAServerThatRefusedATask() {
+        val first = server
+        meetAnotherServer("Water the plants", "Pay the rent")
+        server.trouble = { path, args ->
+            FakeBackend.refused("invalid_argument", "Not this one")
+                .takeIf { path == Mutations.ADD && args["title"] == JsonPrimitive("Pay the rent") }
+        }
+        repository.sendUnknown()
+        repository.add("Buy milk", null, null, null)
+        sync()
+        assertEquals(listOf("Buy milk", "Water the plants"), server.titles.sorted())
+        server = first
+    }
+
+    private suspend fun assertAsksAboutTheNewTaskAndSendsItOnce() {
+        val all = listOf("Buy milk", "Pay the rent", "Water the plants")
+        assertEquals(all, titles())
+        assertEquals(1, asked)
+        repository.sendUnknown()
+        repeat(2) { sync() }
+        assertEquals(all, titles())
+        assertEquals(all, server.titles.sorted())
+        assertTrue(db.outbox().all().isEmpty())
+        assertNull(asked)
+    }
+
+    @Test fun aTaskFoundByTheQueueIsNoReasonToRemoveOneOnlyAnotherServerHas() = runBlocking {
+        returnFromAServerThatRefusedATask()
+        send()
+        receive()
+        assertAsksAboutTheNewTaskAndSendsItOnce()
+    }
+
+    @Test fun aTaskFoundWhileTheQuestionIsOpenIsNoReasonToRemoveItsTasksLater() = runBlocking {
+        returnFromAServerThatRefusedATask()
+        receive()
+        assertEquals(1, asked)
+        send()
+        repository.dropPlanQuestion() // The app was away and is back.
+        receive()
+        assertAsksAboutTheNewTaskAndSendsItOnce()
+    }
+
     @Test fun aProjectChosenMeanwhileGoesWithTheTasksSentThere() = runBlocking {
         val garden = server.makeProject("Garden")
         meetAnotherServer("Water the plants")

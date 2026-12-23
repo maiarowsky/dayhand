@@ -58,7 +58,9 @@ class RoomOutboxStore(private val db: HelmDatabase) : OutboxStore {
         withTask.forEach { db.outbox().delete(it.seq) }
         val row = op.taskLocalId?.let { db.tasks().byLocalId(it) } ?: return@withTransaction
         val known = row.copy(serverId = task.id, serverUpdatedAt = null)
-        db.tasks().upsert(SnapshotMerger.merge(listOf(known), later, listOf(task), nowMs = row.updatedAt).upserts)
+        val merged = SnapshotMerger.merge(listOf(known), later, listOf(task), nowMs = row.updatedAt).upserts
+        // Only a snapshot shows that the server has the plan, so nothing here may count as proof of it ([MissingTasks]).
+        db.tasks().upsert(merged.map { it.copy(serverUpdatedAt = null, ref = null) })
     }
 
     override suspend fun clearProjectAssignment(op: OutboxOp) = db.withTransaction {
