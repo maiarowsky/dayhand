@@ -507,35 +507,41 @@ class TaskRepository(
     suspend fun sendUnknown() {
         val unknown = question.value?.serverIds ?: return
         val projectIds = projectStore.sendAll()
-        val now = clock()
-        db.withTransaction {
-            val tasks = db.tasks().all()
-            val completing = db.outbox().all().filter { it.mutation == Mutations.COMPLETE }.map { it.taskLocalId }
-            for (task in tasks) {
-                val formerId = task.serverId?.takeIf { it in unknown } ?: continue
-                // Ticked off here and not sent yet, or sent and its next occurrence never came back: this server makes it.
-                val nextIsDue = task.localId in completing || (task.serverUpdatedAt == null && tasks.none { it.follows(task) })
-                val sent = task.copy(
-                    serverId = null,
-                    clientId = task.clientId ?: formerId,
-                    serverUpdatedAt = null,
-                    updatedAt = now,
-                    isNow = false,
-                    projectId = task.projectId?.let { projectIds[it] },
-                    repeat = task.repeat.takeIf { task.status != TaskStatus.DONE || nextIsDue },
-                    proof = null,
-                    claimName = null,
-                    claimExpiresAt = null,
-                    ref = null,
-                    dependsOn = emptyList(),
-                )
-                db.outbox().deleteForTask(task.localId)
-                db.tasks().upsert(listOf(sent))
-                queueNew(sent, formerId, now)
-            }
-        }
+        db.withTransaction { sendAgain(unknown) { projectIds[it] } }
         question.value = null
         onOutboxChanged()
+    }
+
+    /**
+     * Queues tasks this server does not have as new ones, as they are on the phone; that takes the place of the changes
+     * waiting for them. [projectIdHere] gives the id a task's project has on this server.
+     */
+    private suspend fun sendAgain(serverIds: Set<String>, projectIdHere: (String) -> String?) {
+        val now = clock()
+        val tasks = db.tasks().all()
+        val completing = db.outbox().all().filter { it.mutation == Mutations.COMPLETE }.map { it.taskLocalId }
+        for (task in tasks) {
+            val formerId = task.serverId?.takeIf { it in serverIds } ?: continue
+            // Ticked off here and not sent yet, or sent and its next occurrence never came back: this server makes it.
+            val nextIsDue = task.localId in completing || (task.serverUpdatedAt == null && tasks.none { it.follows(task) })
+            val sent = task.copy(
+                serverId = null,
+                clientId = task.clientId ?: formerId,
+                serverUpdatedAt = null,
+                updatedAt = now,
+                isNow = false,
+                projectId = task.projectId?.let(projectIdHere),
+                repeat = task.repeat.takeIf { task.status != TaskStatus.DONE || nextIsDue },
+                proof = null,
+                claimName = null,
+                claimExpiresAt = null,
+                ref = null,
+                dependsOn = emptyList(),
+            )
+            db.outbox().deleteForTask(task.localId)
+            db.tasks().upsert(listOf(sent))
+            queueNew(sent, formerId, now)
+        }
     }
 
     /** Whether this open task is the next occurrence of [done]: the same title, time and rule, of which `count` and `monthDay` move on. */
@@ -601,7 +607,8 @@ class TaskRepository(
     /**
      * Writes a server snapshot into Room (see [SnapshotMerger]). Returns false with nothing written when the server
      * knows none of the tasks the phone has from a server ([planQuestion] opens), or did not say whether it does, or
-     * when the phone was emptied since the snapshot's feed opened, at [cleared] of [plansCleared].
+     * when the phone was emptied since the snapshot's feed opened, at [cleared] of [plansCleared]. Tasks that went only
+     * to another server that answered meanwhile are queued for this one.
      */
     suspend fun applySnapshot(snapshot: RemoteEvent.Snapshot, cleared: Int = plansCleared): Boolean {
         val local = db.tasks().all()
@@ -617,9 +624,10 @@ class TaskRepository(
             }
             MissingTasks.Plan.UNSURE -> return false
         }
-        return db.withTransaction {
+        val applied = db.withTransaction {
             if (plansCleared != cleared) return@withTransaction false
-            deleteByServerId(missing.unknown) // Purged: the server has the plan, but not these.
+            deleteByServerId(missing.unknown - missing.onlySent) // Purged: the server has the plan, but not these.
+            sendAgain(missing.onlySent) { it }
             val pending = db.outbox().all()
             snapshot.projects?.let { remote ->
                 val projects = dev.helm.planner.sync.ProjectSnapshotMerger.merge(db.projects().all(), remote, clock())
@@ -635,6 +643,8 @@ class TaskRepository(
             }
             true
         }
+        if (applied && missing.onlySent.isNotEmpty()) onOutboxChanged()
+        return applied
     }
 
     private suspend fun edit(

@@ -39,12 +39,12 @@ object SnapshotMerger {
         val seen = mutableSetOf<String>()
         val upserts = mutableListOf<Task>()
         for (r in remote) {
-            // The last two: a task that went from another phone with the same plan to a new server, and one restored from
-            // a backup and not sent yet, have their id of the earlier server as their client id.
+            // The last two: a task that went to a new server has its id of the earlier one as its client id. Another phone
+            // sent it to this server, or it is back on the earlier one (or restored from a backup and not sent yet).
             val row = byServerId[r.id]
                 ?: byClientId[r.clientId]
                 ?: byServerId[r.clientId]?.takeIf { r.clientId !in listed }
-                ?: byClientId[r.id]?.takeIf { it.serverId == null }
+                ?: byClientId[r.id]?.takeIf { it.serverId !in listed }
             if (row != null) seen += row.localId
             // The version of a copy on an earlier server says nothing about this one.
             val known = row?.serverUpdatedAt?.takeIf { row.serverId == r.id }

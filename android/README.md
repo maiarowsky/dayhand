@@ -432,8 +432,9 @@ Convex subscription (app:listAll, app:listTrash, app:listProjects, app:getSettin
   history, proof, claims and dependencies stay behind, and a done task counts as done on the day it is
   sent. **Remove from this phone** asks once more, then the server's plan comes down. One task the phone
   had from this server is enough for it to be the same plan (`sync/MissingTasks.kt`): then a task it does
-  not have was purged and goes. Tasks never sent and tasks in the trash raise no question, and a server
-  that does not say whether it has a task is asked again later.
+  not have was purged and goes. A task the phone only sent and never saw in a snapshot went to another
+  server that answered meanwhile, and is sent again. Tasks never sent and tasks in the trash raise no
+  question, and a server that does not say whether it has a task is asked again later.
 - **History** (`app:getTask`) is read over HTTP when a task's details open and whenever a newer
   server copy of it arrives, and cached in Room (`task_events`), so it shows offline too.
   Changes still in the outbox are counted under it; they join the history once sent.

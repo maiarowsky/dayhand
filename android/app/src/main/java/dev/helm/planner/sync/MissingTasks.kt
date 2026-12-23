@@ -19,20 +19,24 @@ object MissingTasks {
 
     /**
      * [found]: tasks the server still has, to merge with the snapshot. [keep]: local ids of tasks not checked now.
-     * [unknown]: server ids of tasks this server does not have.
+     * [unknown]: server ids of tasks this server does not have. [onlySent]: those of them that no snapshot ever showed,
+     * so another server took them.
      */
     data class Check(
         val found: List<RemoteTask> = emptyList(),
         val keep: Set<String> = emptySet(),
         val unknown: Set<String> = emptySet(),
+        val onlySent: Set<String> = emptySet(),
         val plan: Plan = Plan.SAME,
     )
 
-    /** The tasks with a server id that a snapshot lists neither by it nor by a client id ([SnapshotMerger] matches both). */
+    /**
+     * The tasks with a server id that a snapshot lists neither by it nor by a client id, which may be the id the task
+     * has there ([SnapshotMerger] matches them all).
+     */
     fun of(local: List<Task>, remote: List<RemoteTask>): List<Task> {
-        val ids = remote.mapTo(HashSet()) { it.id }
-        val clientIds = remote.mapNotNullTo(HashSet()) { it.clientId }
-        return local.filter { it.serverId != null && it.serverId !in ids && it.serverId !in clientIds && it.clientId !in clientIds }
+        val listed = remote.flatMapTo(HashSet()) { listOfNotNull(it.id, it.clientId) }
+        return local.filter { it.serverId != null && it.serverId !in listed && it.clientId !in listed }
     }
 
     /**
@@ -64,7 +68,8 @@ object MissingTasks {
         }
         // The trash empties itself on the server, so tasks in it say nothing about the plan.
         val atRisk = missing.any { !it.inTrash && (it.serverId in unknown || it.localId in keep) }
-        return Check(found, keep, unknown, if (samePlan || !atRisk) Plan.SAME else if (keep.isEmpty()) Plan.UNKNOWN else Plan.UNSURE)
+        val onlySent = missing.filter { it.serverId in unknown && !cameFromServer(it) }.mapNotNullTo(HashSet()) { it.serverId }
+        return Check(found, keep, unknown, onlySent, if (samePlan || !atRisk) Plan.SAME else if (keep.isEmpty()) Plan.UNKNOWN else Plan.UNSURE)
     }
 
     /** Proof of the same plan, unlike a task the phone only sent: any server takes a new one. */

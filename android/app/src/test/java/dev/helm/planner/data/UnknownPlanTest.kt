@@ -198,6 +198,42 @@ class UnknownPlanTest {
         assertEquals(garden, db.tasks().all().single().projectId)
     }
 
+    @Test fun aTaskTheOtherServerTookGoesToTheRightOneToo() = runBlocking {
+        val right = server
+        meetAnotherServer("Water the plants")
+        repository.add("Buy milk", null, null, null)
+        send()
+        assertEquals(listOf("Buy milk"), server.titles)
+        repository.rename(idOf("Buy milk"), "Buy oat milk")
+
+        server = right
+        repeat(3) { sync() }
+        assertEquals(listOf("Buy oat milk", "Water the plants"), titles())
+        assertEquals(listOf("Buy oat milk", "Water the plants"), right.titles.sorted())
+        assertTrue(db.outbox().all().isEmpty())
+        assertNull(asked)
+    }
+
+    @Test fun tasksSentToAnotherServerAreFoundAgainOnTheFirstOne() = runBlocking {
+        val first = server
+        first.make("Made by an agent")
+        first.make("Made on a phone", buildJsonObject { put("clientId", "phone-1") })
+        receive()
+        server = FakeBackend("b")
+        receive()
+        repository.sendUnknown()
+        sync()
+        assertEquals(listOf("Made by an agent", "Made on a phone"), server.titles.sorted())
+        repository.rename(idOf("Made by an agent"), "Renamed meanwhile")
+
+        server = first
+        repeat(3) { sync() }
+        assertEquals(listOf("Made on a phone", "Renamed meanwhile"), titles())
+        assertEquals(listOf("Made on a phone", "Renamed meanwhile"), first.titles.sorted())
+        assertTrue(db.outbox().all().isEmpty())
+        assertNull(asked)
+    }
+
     @Test fun aProjectChosenMeanwhileGoesWithTheTasksSentThere() = runBlocking {
         val garden = server.makeProject("Garden")
         meetAnotherServer("Water the plants")

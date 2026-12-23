@@ -155,7 +155,7 @@ class OutboxProcessor(
 
         /**
          * Kept on the phone, never sent: the id a new task had on the server it came from (restored from a backup, or
-         * sent again after [dev.helm.planner.data.PlanQuestion]). It is added only when the server has no such task.
+         * sent again because this server does not have it). It is added only when the server has no such task.
          */
         internal const val FORMER_ID = "formerId"
         internal val REPEAT_PROOF_KEYS = setOf("repeatParentLocalId", "repeatCompletedBy", "repeatCompletedOn", "repeatedFrom")
