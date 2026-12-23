@@ -71,9 +71,11 @@ or when the labels would touch. Back closes the options, then ends picking. A pr
 picks the same way.
 
 With nothing to do, one sentence and an **Add task** button. A line at the top says when the
-phone is offline (and how many changes wait), while changes are being sent, or when the server
-signed the phone out; on this phone only there is no such line. While the sample plan is on the
-phone, a line says so with **Remove them**, which removes every sample task.
+phone is offline (and how many changes wait), while changes are being sent, when some could not
+be sent yet, when the server signed the phone out, or when it has none of the tasks on the phone
+(**Choose** opens the question, see [How offline works](#how-offline-works)); on this phone only there
+is no such line. While the sample plan is on the phone, a line says so with **Remove them**, which
+removes every sample task.
 
 With a server (backend 0.11.0 or later), a thin **plan health** line sits under those lines,
 with what needs a look, the most pressing first, and only what is there: agents paused,
@@ -283,7 +285,8 @@ in its preview and on the other screens. Top to bottom:
 4. **Connection**: **Server**. On this phone only: that it is so (and, after a Disconnect, the
    server its changes wait for), **Connect to my server**, and how a server of your own is set
    up; the time zone is the phone's. Connected: the status (connected, connecting, no network,
-   signed out, cannot reach the server) and the number of changes waiting, the server and this
+   signed out, waiting for your choice about the tasks on this phone, cannot reach the server)
+   and the number of changes waiting, the server and this
    phone's name with **Disconnect** (after a confirmation that names the `dayhand revoke <deviceId>`
    command); the time zone is the server's, with **Use this phone's time zone** when the two
    differ. **Agent connections** (with a server): the agents connected with
