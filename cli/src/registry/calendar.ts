@@ -4,6 +4,7 @@
 // only by these commands and never stored by dayhand.
 import { writeFile } from "node:fs/promises";
 import { usageError } from "../core/exit.js";
+import { OWNER } from "./owner.js";
 import type { CommandSpec, Outcome, RunContext } from "./types.js";
 
 type Feed = { url: string; webcalUrl: string; googleCalendarUrl: string; createdAt: number };
@@ -47,7 +48,8 @@ export const calendarCommands: CommandSpec[] = [
     summary: "Your tasks in Google or Apple Calendar: the secret address of the read-only feed (same as dayhand calendar url)",
     description:
       "Dated tasks become calendar events (with a time) or all-day events, repeating ones with their rule, reminders as alerts. " +
-      "The address works without a key, so treat it like a password. Needs backend 0.7.0 or later (dayhand version).",
+      "The address works without a key, so treat it like a password; revoking a full key, which could read it, changes it too. " +
+      `${OWNER} dayhand calendar export works with any key. Needs backend 0.7.0 or later (dayhand version).`,
     tools: ["/calendar/feed"],
     examples: ["dayhand calendar", "dayhand calendar on", "dayhand calendar rotate --yes", "dayhand calendar export -o dayhand.ics"],
     run: show,

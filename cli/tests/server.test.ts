@@ -135,6 +135,11 @@ describe("dayhand server", () => {
       const added = await dayhand(["add", "Pay rent", "--due", "today", "--json"]);
       expect(added.code, added.stderr).toBe(0);
       expect(JSON.parse(added.stdout)).toMatchObject({ ref: 1, title: "Pay rent" });
+      // That key is the owner's: it manages webhooks and the calendar feed.
+      for (const command of [["webhook", "list"], ["calendar", "on"], ["calendar", "off", "--yes"]]) {
+        const managed = await dayhand([...command, "--json"]);
+        expect(managed.code, `${command.join(" ")}: ${managed.stderr}`).toBe(0);
+      }
 
       // The phone: pair with the code, get an app token, read Today as the same user.
       const paired = await post(`${result.url}/auth/pair`, { code: result.pairing.code, deviceName: "Test phone" });

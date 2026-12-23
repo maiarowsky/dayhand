@@ -151,7 +151,8 @@ dayhand policy
 - `deny` refuses the call (`forbidden`, exit 7). Reading tools have no policy.
 - `ask` refuses the call with `approval_required` and the id of an approval request Dayhand made for
   exactly that call (an hour to decide). Once you choose **Allow once**, the agent repeats the call with
-  the approval (`--approval <id>` in `dayhand`, `approvalId` over MCP) and it runs, once.
+  the approval (`--approval <id>` in `dayhand`, `approvalId` over MCP) and it runs, once. Since backend
+  0.15.0 the request starts with every field the call will change, and the call has to come within the same hour.
 - The key's id comes from `dayhand key list`. For the phone's policy controls, see
   [Android screens](../android/README.md#screens).
 - Policies apply to API keys. An OAuth connection, such as the Claude app, follows the pause and its
@@ -177,7 +178,8 @@ dayhand proposals reject 44 --reason "not now"
   once: adding it again returns the same task, also after it was rejected or merged. A repeating alert
   does not fill your inbox.
 - `--requested-by` says who asked for it; `--return-to <webhookId>` names a webhook that hears, with the
-  task's proof, when it is completed, rejected or merged ([webhooks](webhooks.md#events)).
+  task's proof, when it is completed, rejected or merged ([webhooks](webhooks.md#events)). An `agent` key
+  cannot list webhooks (since backend 0.15.0), so give the agent the id.
 
 The phone shows proposals under Settings → Agents and on the plan health line.
 

@@ -14,12 +14,12 @@ async function toolError(client: Client, name: string, args: Record<string, unkn
   return (result.structuredContent as { error: { code: string; message: string } }).error;
 }
 
-/** The owner on the phone, an alerting integration and its return webhook. */
+/** The owner on the phone, an alerting integration and the return webhook the owner added for it. */
 async function inbox() {
   const { client: app, userId } = await appClient();
   const key = await createKey(userId, "alerts", "agent");
   const hookId = randomUUID();
-  const hook = await rest(key, "POST", "/webhooks", { body: { url: `${helm().webhookOrigin}/hook/${hookId}/ok`, events: ["task.created"] } });
+  const hook = await rest(await createKey(userId, "laptop", "cli"), "POST", "/webhooks", { body: { url: `${helm().webhookOrigin}/hook/${hookId}/ok`, events: ["task.created"] } });
   expect(hook.status).toBe(201);
   return { app, userId, key, agent: await mcpClient(key), hookId, webhookId: hook.body.webhook.id as string };
 }

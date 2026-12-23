@@ -260,7 +260,11 @@ Decisions:
   (their SHA-256, without `clientId`, `dryRun` and `approvalId`), and is used up in the transaction
   that applies the change; if the change fails, the approval stays unused. Calling again while the
   request waits returns the same request, so a retrying agent does not flood the phone. A policy
-  request waits an hour.
+  request waits an hour; since backend 0.15.0 an allowed call has to come within that hour too, or the
+  agent asks again.
+- **The owner sees what will change.** Since backend 0.15.0 a policy request starts with every field the call
+  will change, the ones the tool changes by itself included, and a shortened value says how many
+  characters were cut.
 - **A dry run needs no approval** under `ask`: it changes nothing, and it is how an agent shows the
   owner what it is about to do. Under `deny` and while paused it is refused like the call.
 - **Policies are per key.** An agent connection (OAuth) has its scopes (`tasks:read`,

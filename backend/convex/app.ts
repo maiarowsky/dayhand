@@ -1,10 +1,9 @@
 // Thin layer for the Dayhand app: the caller is the authenticated user and
 // the actor is "app". Every function delegates to the domain layer.
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { action, mutation, query } from "./_generated/server";
-import { listKeys, type CreatedKey } from "./apiKeys";
+import { listKeys, type CreatedKey, type RevokedKey } from "./apiKeys";
 import { getFeed, revokeFeed, type CalendarFeed } from "./calendarFeeds";
 import {
   decideRequest,
@@ -181,7 +180,7 @@ export const createApiKey = action({
 });
 export const revokeApiKey = mutation({
   args: args.revokeApiKey,
-  handler: async (ctx, a): Promise<{ id: Id<"apiKeys">; revokedAt: number }> =>
+  handler: async (ctx, a): Promise<RevokedKey> =>
     ctx.runMutation(internal.apiKeys.revoke, { ...(await appUser(ctx)), ...a }),
 });
 export const listApiKeys = query({

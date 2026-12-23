@@ -2,11 +2,25 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.dayhand.invalid/api-key-revoke.schema.json",
   "title": "Revoked API key",
-  "description": "DELETE /api/v1/keys/{keyId} (dayhand key revoke): the key and when it was revoked (the first time, when it already was).",
+  "description": "DELETE /api/v1/keys/{keyId} (dayhand key revoke): the key, when it was revoked (the first time, when it already was) and what ended with it. Fields may be added.",
   "type": "object",
   "required": ["id", "revokedAt"],
   "properties": {
     "id": { "type": "string" },
-    "revokedAt": { "type": "integer", "description": "Unix milliseconds" }
+    "revokedAt": { "type": "integer", "description": "Unix milliseconds" },
+    "calendarAddressChanged": {
+      "type": "boolean",
+      "description": "true: the calendar address stopped working and a new one takes its place, since the key could read it (since 0.15.0)"
+    },
+    "webhooksTurnedOff": {
+      "type": "array",
+      "items": { "$ref": "webhook.schema.json" },
+      "description": "The webhooks this key added, turned off by this call; only for the owner (since 0.15.0)"
+    },
+    "webhooksWithoutKey": {
+      "type": "array",
+      "items": { "$ref": "webhook.schema.json" },
+      "description": "Webhooks from before 0.15.0, which do not say which key added them: left as they are, for the owner to check; only for the owner (since 0.15.0)"
+    }
   }
 }

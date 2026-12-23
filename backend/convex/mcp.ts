@@ -233,7 +233,7 @@ export async function withApprovalRequest(
   const until = new Date(approval.expiresAt).toISOString();
   return {
     ...error,
-    message: `${error.message}. Approval request ${approval.id} waits for the owner until ${until}; check it with get_approval, then repeat exactly this call with approvalId.`,
+    message: `${error.message}. Approval request ${approval.id} waits for the owner until ${until}; check it with get_approval, then repeat exactly this call with approvalId before that time.`,
     approvalId: approval.id,
   };
 }

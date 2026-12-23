@@ -4,14 +4,18 @@
 // with it; the default is agent. Since 0.8.0 a key has a scope (read, write
 // or full; absent = full) and may expire. A key created with another key
 // (POST /api/v1/keys) only reads or writes and works only while that key does.
+// Revoking a key also ends what it could have left behind: the webhooks it added
+// and, for a full key, the calendar address.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
+import { changeAddress } from "./calendarFeeds";
 import { args } from "./lib/args";
 import { fail, identityOf, ownerOnly, recordEvent } from "./lib/core";
 import { randomBase64url, sha256Hex } from "./lib/secrets";
 import { identityFields as identityArgs, keyKindValidator, keyScopeValidator, type KeyKind, type KeyScope } from "./lib/validators";
+import { turnOffKeyWebhooks, webhooksWithoutKey, type WebhookView } from "./webhooks";
 
 // New keys start with dayhand_; keys from before the rename keep helm_ and still work (they are found by their hash).
 const KEY_PREFIX = "dayhand_";
@@ -98,18 +102,43 @@ export const insert = internalMutation({
   },
 });
 
-/** Domain operation revokeApiKey: the key (and every key it created) stops working on the next request. */
+/** What a revocation did; the webhooks are listed for the owner only. */
+export type RevokedKey = {
+  id: Id<"apiKeys">;
+  revokedAt: number;
+  calendarAddressChanged: boolean;
+  webhooksTurnedOff?: WebhookView[];
+  webhooksWithoutKey?: WebhookView[];
+};
+
+/**
+ * Domain operation revokeApiKey: the key (and every key it created) stops working on the next
+ * request, and the webhooks it added are turned off. A full key could read the calendar address, so
+ * that changes too, unless the owner keeps it (keepCalendar). Webhooks from before 0.15.0 do not say
+ * which key added them: they stay as they are and are listed, for the owner to remove unknown ones.
+ * Revoking a revoked key changes nothing more.
+ */
 export const revoke = internalMutation({
-  args: { ...identityArgs, ...args.revokeApiKey },
-  handler: async (ctx, input) => {
-    const { userId, keyId } = input;
+  args: { ...identityArgs, ...args.revokeApiKey, keepCalendar: v.optional(v.boolean()) },
+  handler: async (ctx, input): Promise<RevokedKey> => {
+    const { userId, actor, actorName, keyId, keepCalendar } = input;
+    if (keepCalendar) ownerOnly(input, "keep the calendar address");
     const key = await ctx.db.get(keyId);
     if (!key || key.userId !== userId) fail("not_found", `API key ${keyId} not found`);
-    if (key.revokedAt !== undefined) return { id: key._id, revokedAt: key.revokedAt };
-    const revokedAt = Date.now();
-    await ctx.db.patch(key._id, { revokedAt });
-    await recordEvent(ctx, identityOf(input), { action: "apiKey.revoke", after: { keyId, name: key.name } });
-    return { id: key._id, revokedAt };
+    const revokedAt = key.revokedAt ?? Date.now();
+    let turnedOff: WebhookView[] = [];
+    let calendarAddressChanged = false;
+    if (key.revokedAt === undefined) {
+      await ctx.db.patch(key._id, { revokedAt });
+      await recordEvent(ctx, identityOf(input), { action: "apiKey.revoke", after: { keyId, name: key.name } });
+      // Not input.keyId, which names the revoked key here and not the caller's.
+      const by = { userId, actor, actorName };
+      turnedOff = await turnOffKeyWebhooks(ctx, by, key, revokedAt);
+      calendarAddressChanged = scopeOf(key) === "full" && !keepCalendar && (await changeAddress(ctx, by));
+    }
+    const revoked = { id: key._id, revokedAt, calendarAddressChanged };
+    if (actor === "agent") return revoked;
+    return { ...revoked, webhooksTurnedOff: turnedOff, webhooksWithoutKey: await webhooksWithoutKey(ctx, userId) };
   },
 });
 

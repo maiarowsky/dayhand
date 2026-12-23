@@ -86,13 +86,13 @@ Without a command, `dayhand` shows Today.
 | `dayhand key` | `/api/v1/keys` | [api-key-list](schemas/api-key-list.schema.json) | API keys for integrations: list, create with a scope and an expiry, revoke (same as dayhand key list) |
 | `dayhand key list` | `/api/v1/keys` | [api-key-list](schemas/api-key-list.schema.json) | Every API key with its kind, scope and expiry (never the key itself) |
 | `dayhand key create <name> [options]` | `/api/v1/keys` | [api-key-created](schemas/api-key-created.schema.json) | Create a key (printed once) that reads or writes, for an integration |
-| `dayhand key revoke <keyId>` | `/api/v1/keys` | [api-key-revoke](schemas/api-key-revoke.schema.json) | Revoke a key; the keys it created stop working too |
+| `dayhand key revoke <keyId>` | `/api/v1/keys` | [api-key-revoke](schemas/api-key-revoke.schema.json) | Revoke a key; the keys it created stop working too, and the webhooks it added are turned off |
 | `dayhand webhook` | `/api/v1/webhooks` | [webhook-list](schemas/webhook-list.schema.json) | Webhooks: HTTPS addresses that get a signed message for every task change (same as dayhand webhook list) |
 | `dayhand webhook list` | `/api/v1/webhooks` | [webhook-list](schemas/webhook-list.schema.json) | Every webhook, whether it is on, and why it was turned off |
 | `dayhand webhook add <url> [options]` | `/api/v1/webhooks` | [webhook-created](schemas/webhook-created.schema.json) | Add a webhook; prints its signing secret once |
 | `dayhand webhook rm <webhookId>` | `/api/v1/webhooks` | [webhook-delete](schemas/webhook-delete.schema.json) | Remove a webhook and its delivery log |
 | `dayhand webhook test <webhookId>` | `/api/v1/webhooks` | [webhook-test](schemas/webhook-test.schema.json) | Send a webhook.test message now (also to a webhook that is off) |
-| `dayhand webhook enable <webhookId>` | `/api/v1/webhooks` | [webhook-one](schemas/webhook-one.schema.json) | Turn a webhook back on after it was turned off for failing |
+| `dayhand webhook enable <webhookId>` | `/api/v1/webhooks` | [webhook-one](schemas/webhook-one.schema.json) | Turn a webhook back on after it was turned off for failing or with its key |
 | `dayhand webhook deliveries <webhookId> [options]` | `/api/v1/webhooks` | [webhook-delivery-list](schemas/webhook-delivery-list.schema.json) | The delivery log: newest first, each attempt's HTTP status or error |
 | `dayhand import <file> [options]` | `/api/v1/import` | [import-result](schemas/import-result.schema.json) | Import tasks from Dayhand's JSON export, an iCalendar file or a Todoist CSV export |
 | `dayhand backlog import <dir> [options]` | `import_backlog`, `list_projects`, `add_project` | [backlog-import](schemas/backlog-import.schema.json) | Import a Backlog.md folder: each task file becomes a task; files imported before are skipped |
@@ -1609,7 +1609,7 @@ dayhand revoke <deviceId>
 
 Your tasks in Google or Apple Calendar: the secret address of the read-only feed (same as dayhand calendar url)
 
-Dated tasks become calendar events (with a time) or all-day events, repeating ones with their rule, reminders as alerts. The address works without a key, so treat it like a password. Needs backend 0.7.0 or later (dayhand version).
+Dated tasks become calendar events (with a time) or all-day events, repeating ones with their rule, reminders as alerts. The address works without a key, so treat it like a password; revoking a full key, which could read it, changes it too. Only the owner can do this: a cli key (an agent key gets exit 7, forbidden). dayhand calendar export works with any key. Needs backend 0.7.0 or later (dayhand version).
 
 ```
 dayhand calendar
@@ -1739,7 +1739,9 @@ dayhand key create backup --expires never --json
 
 ### dayhand key revoke
 
-Revoke a key; the keys it created stop working too
+Revoke a key; the keys it created stop working too, and the webhooks it added are turned off
+
+A full key could read the calendar address, so that changes too: on a terminal it asks first, with --yes it changes. Webhooks from before backend 0.15.0 do not say which key added them: they stay as they are and are listed with the command that removes them. Earlier backends only stop the keys.
 
 ```
 dayhand key revoke <keyId>
@@ -1755,7 +1757,7 @@ dayhand key revoke <keyId> --yes
 
 Webhooks: HTTPS addresses that get a signed message for every task change (same as dayhand webhook list)
 
-Messages follow Standard Webhooks (webhook-id, webhook-timestamp, webhook-signature); see docs/webhooks.md. Needs backend 0.8.0 or later and a key with scope full (dayhand version, dayhand key list).
+Messages follow Standard Webhooks (webhook-id, webhook-timestamp, webhook-signature); see docs/webhooks.md. Only the owner can do this: a cli key (an agent key gets exit 7, forbidden). Needs backend 0.8.0 or later and a key with scope full (dayhand version, dayhand key list).
 
 ```
 dayhand webhook
@@ -1830,7 +1832,7 @@ dayhand webhook deliveries <webhookId>
 
 ### dayhand webhook enable
 
-Turn a webhook back on after it was turned off for failing
+Turn a webhook back on after it was turned off for failing or with its key
 
 ```
 dayhand webhook enable <webhookId>

@@ -56,6 +56,16 @@ export function ownerOnly(identity: Identity, what: string) {
   if (identity.actor === "agent") fail("forbidden", `Only the owner can ${what} (in the app or with a cli key)`);
 }
 
+/**
+ * ownerOnly for what lasts longer than the key: webhooks and the calendar address. A request that was
+ * still running when its key was revoked is refused, so it leaves nothing the revocation did not end.
+ */
+export async function ownerOnlyWithLiveKey(ctx: QueryCtx, identity: Identity, what: string) {
+  ownerOnly(identity, what);
+  const key = identity.keyId === undefined ? null : await ctx.db.get(identity.keyId);
+  if (key?.revokedAt !== undefined) fail("forbidden", `This API key was revoked and can no longer ${what}`);
+}
+
 export const DEFAULT_SETTINGS = {
   timezone: "Europe/London",
   summaryTime: "05:00",
@@ -106,6 +116,13 @@ export function withoutLabelFields(change: Record<string, unknown>): Record<stri
 /** A history entry's before or after as returned to clients: without the labels of changes from before 0.14.0. */
 export function changeOf(change: Record<string, unknown> | undefined): Record<string, unknown> | null {
   return change === undefined ? null : withoutLabelFields(change);
+}
+
+/** changeOf for one reader: a webhook's address is the owner's alone, so an agent gets its history without it. */
+export function changeFor(identity: Identity, action: string, change: Record<string, unknown> | undefined): Record<string, unknown> | null {
+  const shown = changeOf(change);
+  if (shown && identity.actor === "agent" && action.startsWith("webhook.")) delete shown.url;
+  return shown;
 }
 
 /**
