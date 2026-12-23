@@ -76,7 +76,7 @@ dayhand CLI ─(API key)─> /calendar/feed* (calendar.ts) ──┘
 | `oauthGrants` | Agent connections: `userId`, client (`clientId`, `clientType`, `clientName`), `redirectUri`, `scopes`, `resource`, `createdAt`, `lastUsedAt`, `refreshExpiresAt`, `revokedAt` |
 | `oauthTokens` | Access and refresh tokens of a connection: `kind`, `selector`, SHA-256 `secretHash`, `expiresAt`, `rotatedAt` (refresh), `scopes` (after a narrowing refresh) |
 | `calendarFeeds` | The read-only calendar feed, at most one per user: `selector` and `secret` of the address `/cal/<selector><secret>.ics` (the secret is kept so the address can be shown again, [calendar.md](calendar.md#threat-model)), `createdAt` |
-| `webhooks` | HTTPS endpoints for task events ([webhooks.md](webhooks.md)): `url`, `events`, `description`, signing `secret` (`whsec_…`, kept to sign), `failureStreak`, `lastSuccessAt`, `lastFailureAt`, `disabledAt`, `disabledReason` |
+| `webhooks` | HTTPS endpoints for task events ([webhooks.md](webhooks.md)): `url`, `events`, `description`, signing `secret` (`whsec_…`, kept to sign), optional `keyId` (the API key that added it, since 0.15.0; revoking that key turns the webhook off), `failureStreak`, `lastSuccessAt`, `lastFailureAt`, `disabledAt`, `disabledReason` |
 | `webhookDeliveries` | The delivery log: one message to one webhook, `eventId` (the `webhook-id`, the same on every retry), `type`, the exact `payload`, `status` (`pending`, `succeeded`, `failed`), `attempts` (time, duration, HTTP status or error), `nextAttemptAt`, `finishedAt`; 30 days |
 | `settings` | `timezone` (default `Europe/London`), `summaryTime` (default `05:00`), `defaultReminderMinutes` (default `[0]`) |
 
@@ -100,7 +100,8 @@ dayhand CLI ─(API key)─> /calendar/feed* (calendar.ts) ──┘
 - **The owner's controls.** Every change an agent makes (an `agent` key or an agent connection)
   first passes `gateAgentWrite` (`convex/lib/agentControls.ts`) inside the same mutation:
   paused agents are refused, a key's tool policy `deny` is refused, and `ask` needs an approval
-  request decided "allow", used up by that change. The app and `cli` keys are never refused.
+  request decided "allow", used up by that change before it expires. The app and `cli` keys are
+  never refused.
   Proposals (`proposedAt`) are left out of Today, the board, `list_all`, `ready` and the
   calendar until accepted ([agent-work.md](agent-work.md)).
 - **Trash.** `softDelete` sets `deletedAt`; `restore` clears it. A daily cron

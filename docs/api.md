@@ -78,7 +78,7 @@ See [project history](architecture.md#projects) for changes to the catalog itsel
 | `GET /export?format=markdown\|json\|ics` | `export_plan` | read |
 | `GET /settings`, `PATCH /settings` | `get_settings`, `update_settings` | read, write |
 | `GET /keys`, `POST /keys`, `DELETE /keys/{keyId}` | none ([API keys](#api-keys)) | full |
-| `GET/POST /webhooks`, `GET/DELETE /webhooks/{webhookId}`, `POST /webhooks/{webhookId}/test`, `POST /webhooks/{webhookId}/enable`, `GET /webhooks/{webhookId}/deliveries` | none ([webhooks.md](webhooks.md)) | full |
+| `GET/POST /webhooks`, `GET/DELETE /webhooks/{webhookId}`, `POST /webhooks/{webhookId}/test`, `POST /webhooks/{webhookId}/enable`, `GET /webhooks/{webhookId}/deliveries` | none ([webhooks.md](webhooks.md); the owner) | full |
 | `POST /import` | none ([Import](#import)) | full |
 | `GET /openapi.json` | none; no key needed | |
 
@@ -88,9 +88,10 @@ no further arguments needs no body. Query parameters are typed as the tool's arg
 repeated parameters or comma-separated (`status=todo,doing`), booleans as `true`/`false`. An
 unknown query parameter or body field is refused (`422`), like an unknown tool argument.
 
-Routes marked "the owner" run the owner's tools ([mcp.md](mcp.md#tools)): a `cli` key may call
-them, an `agent` key gets `403 forbidden`. Since 0.11.0 an `agent` key's changes also pass the
-owner's controls ([agent-work.md](agent-work.md#6-pausing-agents-and-tool-policies)): while agents
+Routes marked "the owner" run the owner's tools ([mcp.md](mcp.md#tools)) or, since backend 0.15.0,
+manage webhooks: a `cli` key may call them, an `agent` key gets `403 forbidden`. Since 0.11.0 an
+`agent` key's changes also pass the owner's controls
+([agent-work.md](agent-work.md#6-pausing-agents-and-tool-policies)): while agents
 are paused every route that changes something (keys and webhooks included) answers
 `403 agents_paused`; a tool policy `deny` answers `403 forbidden`, and `ask` answers
 `403 approval_required` with `approvalId`: once the owner allows that request, send the same
@@ -239,7 +240,7 @@ A full key manages keys for integrations:
 |---|---|
 | `GET /keys` | Every key (`id`, `name`, `kind`, `scope`, `createdAt`, `expiresAt`, `revokedAt`, `createdWith`); never a key or its hash |
 | `POST /keys` | `{ "name": "n8n", "scope": "read", "expiresAt": 1798761600000, "kind": "agent" }`: a new key, shown once in `key` (`201`) |
-| `DELETE /keys/{keyId}` | Revokes a key; the keys it created stop with it |
+| `DELETE /keys/{keyId}` | Revokes a key; the keys it created stop with it. Since backend 0.15.0 the webhooks it added are turned off and, for a full key, the calendar address is replaced (the owner can keep it with `?keepCalendar=true`). Answers `{ id, revokedAt, calendarAddressChanged }` and, for the owner, `webhooksTurnedOff` and `webhooksWithoutKey`: older webhooks that do not say which key added them |
 
 A key created this way has scope `read` (the default) or `write`, never `full`; it expires no
 later than the key that created it, and it works only while that key works. So a key can never

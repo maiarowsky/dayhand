@@ -332,6 +332,21 @@ npx convex run apiKeys:create '{"userId":"https://dayhand.example|owner","actor"
 `signing-key.mjs private` refuses to print to a terminal; piping into `npx convex env set NAME`
 (no value argument) keeps the key out of shell history and process lists.
 
+## Upgrading to 0.15.0
+
+0.15.0 lets only the owner manage webhooks and the calendar feed. Revoking an API key now also turns off the
+webhooks it added and, for a full key, replaces the calendar address
+([Revoking a key](security.md#revoking-a-key)). A tool policy's approval request starts with every field that
+will change and can be used only until it expires. There is one new optional field, the key that added a
+webhook, and no migration or new configuration. Webhooks added before the upgrade keep working without that
+field; `dayhand key revoke` lists them.
+
+One thing may need a change: an integration that manages webhooks or the calendar feed with an `agent` key is
+now refused (`403`). Manage them yourself with `dayhand`, or give it a `cli` key, which acts as you.
+
+Rollback: 0.14.x's schema does not know the field, so Convex refuses to deploy it while any webhook has it.
+Remove the webhooks added since the upgrade (`dayhand webhook rm <id> --yes`), deploy 0.14.x and add them again.
+
 ## Upgrading to 0.14.1
 
 0.14.1 lets the app send the local day of an offline completion ([`app:complete` with

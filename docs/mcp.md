@@ -259,7 +259,9 @@ Since 0.11.0 ([agent-work.md](agent-work.md#5-approval-requests) has the reasons
   has made a request with the options `allow` ("Allow once") and `deny`, bound to this key, this
   tool and these arguments (without `clientId`, `dryRun` and `approvalId`); calling again while it
   waits returns the same request. Once the owner allows it, the same call with `approvalId` runs
-  once; another call, a second use, a denied or an expired request is refused. A dry run needs no
+  once; another call, a second use, a denied or an expired request is refused. Since backend
+  0.15.0 the request's `detail` starts with every field the call will change, a shortened value says
+  how many characters were cut, and an allowed call has to come before `expiresAt`. A dry run needs no
   approval. Policies are per API key; agent connections (OAuth) follow only the pause and their
   scopes.
 
@@ -523,8 +525,9 @@ npx convex run apiKeys:create '{"userId":"<issuer>|owner","actor":"app","name":"
 ```
 
 Give an agent a `write` key, as above: a key without a scope is `full`, and a `full` key also manages the
-account (devices, connections, the calendar feed, other keys). Pairing a phone is the owner's alone: an
-`agent` key gets `403 forbidden` for a pairing code, whatever its scope.
+account (devices, connections, other keys). Pairing a phone is the owner's alone: an `agent` key gets
+`403 forbidden` for a pairing code, whatever its scope. Webhooks and the calendar feed are
+the owner's alone too (since backend 0.15.0).
 
 The app does the same with `app.createApiKey({ name, kind })`; `app.listApiKeys` returns each
 key's `kind`.
@@ -535,7 +538,7 @@ Since 0.8.0 a key also has a **scope** and may **expire**:
 |---|---|---|---|
 | `read` | only the reading tools (`tools/list` shows only them; a change gets `403 insufficient_scope`) | `GET` routes | no (`403`) |
 | `write` | every tool | [routes marked read or write](api.md#routes) | no (`403`) |
-| `full` | every tool | everything | yes |
+| `full` | every tool | everything | yes; webhooks and the calendar feed only with a `cli` key |
 
 Keys without a scope (every key made before 0.8.0) are `full` keys; nothing changes for them.
 `expiresAt` (Unix milliseconds) ends a key: after it the key gets `401` like a revoked one.
@@ -560,11 +563,12 @@ creates pairing codes.
 `serverInfo.version` is the backend version (`backend/package.json`) and the one clients use
 to check compatibility. It follows semver: a minor version only adds tools, fields, error codes
 and accepted values; a major version may change or remove them. A client written for 0.3
-works with any 0.x from 0.3 on, except that 0.14.0 removed labels (before 1.0.0, a breaking
-change bumps the minor version).
+works with any 0.x from 0.3 on, except that 0.14.0 removed labels and 0.15.0 refuses `agent` keys for
+webhooks and the calendar feed (before 1.0.0, a breaking change bumps the minor version).
 
 | Version | Changes |
 |---|---|
+| 0.15.0 | Only the owner (the app, a `cli` key) manages webhooks and the calendar feed; an `agent` key gets `403`. Revoking an API key turns off the webhooks it added and, for a full key, replaces the calendar address ([api.md](api.md#api-keys)). A policy's approval request starts with every field the call will change, says how many characters of a long value were cut, and lets the call through only until `expiresAt` ([Upgrading to 0.15.0](deploy.md#upgrading-to-0150)). |
 | 0.14.1 | App-only `completedOn` in `app:complete`: an offline completion repeats from that day ([api.md](api.md#projects)); no change to `complete_task` or the REST routes. Deploy before Dayhand for macOS 0.4.0. |
 | 0.14.0 | Labels removed: tasks, history and exports have no `labels`, `list_all` neither filters nor searches by them, `add_project` returns `{ project }`. `labels` in `add_task` and `update_task`, and `fromLabel` and `removeLabel`, from older clients are accepted and ignored; a `labels` filter in `list_all` is refused with `invalid_argument`. Stored labels are removed by a migration ([Upgrading to 0.14.0](deploy.md#upgrading-to-0140)). |
 | 0.13.2 | App-only restoration of a confirmed local repeat into its parent's project, including an archived project; no change to `add_task` or REST task creation. Deploy before Android 0.12.0. |
