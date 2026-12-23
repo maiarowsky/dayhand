@@ -34,7 +34,7 @@ class TodayViewModel(
             combine(repository.tasks, dayOffset, ::Pair),
             settings.settings,
             minuteTicks(clock),
-            connectionStatus(settings.settings, network.online, liveSync.state),
+            connectionStatus(settings.settings, network.online, liveSync.state, repository.hasStuckChanges, repository.planQuestion),
             repository.pendingChanges,
         ) { (tasks, offset), s, now, c, pending ->
             TodayUiState(

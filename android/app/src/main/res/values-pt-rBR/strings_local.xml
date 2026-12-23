@@ -75,4 +75,23 @@
     <string name="sample_banner">Estas são tarefas de exemplo para mostrar o que o Dayhand faz.</string>
     <string name="sample_remove">Removê-las</string>
     <string name="sample_row">Remover tarefas de exemplo</string>
+
+    <!-- Changes the server keeps failing to take, and a server that knows none of the tasks -->
+    <plurals name="status_stuck">
+        <item quantity="one">%1$d alteração ainda não pôde ser enviada. Ela fica neste celular e o Dayhand continua tentando.</item>
+        <item quantity="many">%1$d alterações ainda não puderam ser enviadas. Elas ficam neste celular e o Dayhand continua tentando.</item>
+        <item quantity="other">%1$d alterações ainda não puderam ser enviadas. Elas ficam neste celular e o Dayhand continua tentando.</item>
+    </plurals>
+    <string name="status_unknown_plan">Este servidor não tem nenhuma das tarefas deste celular. Nada foi removido; a sincronização espera a sua escolha.</string>
+    <string name="connection_unknown_plan">aguardando a sua escolha sobre as tarefas deste celular</string>
+    <string name="unknown_plan_choose">Escolher</string>
+    <string name="unknown_plan_title">O servidor não conhece estas tarefas</string>
+    <string name="unknown_plan_text">O servidor não tem nenhuma das tarefas deste celular (%1$d). Talvez ele seja novo, tenha sido esvaziado ou restaurado de outra cópia. Nada foi removido.</string>
+    <string name="unknown_plan_hint">Se as tarefas estão só neste celular, envie-as ao servidor. Se o servidor já tem este plano, por exemplo de uma exportação, remova-as do celular; senão, cada tarefa ficará em dobro.</string>
+    <string name="unknown_plan_send">Enviar ao servidor</string>
+    <string name="unknown_plan_remove">Remover deste celular</string>
+    <string name="unknown_plan_later">Decidir depois</string>
+    <string name="unknown_plan_failed">Não funcionou, e nada foi removido. Verifique a conexão e tente de novo.</string>
+    <string name="unknown_plan_remove_title">Remover estas tarefas deste celular?</string>
+    <string name="unknown_plan_remove_text">O servidor não tem essas tarefas, então a única cópia pode estar neste celular. Para guardá-la, salve um backup antes (Configurações → Dados → Backup).</string>
 </resources>

@@ -85,7 +85,7 @@ class AgentsViewModelTest {
     @Test
     fun `a request decided elsewhere says so, and no connection keeps the page to try again`() {
         val vm = AgentsViewModel(api = { api })
-        mutationAnswer = { SendResult.Rejected("expired") }
+        mutationAnswer = { SendResult.Rejected("expired", "precondition_failed") }
         vm.open(AgentsPage.Approval("ap1"))
         vm.decide("ap1", "o1", null)
         assertEquals(AgentsMessage.DECIDE_REFUSED, vm.ui.value.message)

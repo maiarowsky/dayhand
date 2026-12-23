@@ -76,9 +76,9 @@ internal fun ServerOptions(data: SettingsData, actions: SettingsActions) {
 @Composable
 private fun ConnectionRow(connection: ConnectionStatus, pending: Int) {
     val icon = when (connection) {
-        ConnectionStatus.SYNCED, ConnectionStatus.CONNECTING -> LineIcon.Cloud
+        ConnectionStatus.SYNCED, ConnectionStatus.STUCK, ConnectionStatus.CONNECTING -> LineIcon.Cloud
         ConnectionStatus.OFFLINE, ConnectionStatus.LOCAL -> LineIcon.CloudOff
-        ConnectionStatus.UNAUTHORIZED, ConnectionStatus.ERROR -> LineIcon.Warning
+        ConnectionStatus.UNAUTHORIZED, ConnectionStatus.UNKNOWN_PLAN, ConnectionStatus.ERROR -> LineIcon.Warning
     }
     ListRow(
         stringResource(R.string.connection_label, stringResource(connectionText(connection))),
@@ -90,10 +90,11 @@ private fun ConnectionRow(connection: ConnectionStatus, pending: Int) {
 }
 
 internal fun connectionText(connection: ConnectionStatus): Int = when (connection) {
-    ConnectionStatus.SYNCED -> R.string.connection_synced
+    ConnectionStatus.SYNCED, ConnectionStatus.STUCK -> R.string.connection_synced
     ConnectionStatus.CONNECTING -> R.string.connection_connecting
     ConnectionStatus.OFFLINE -> R.string.connection_offline
     ConnectionStatus.LOCAL -> R.string.connection_local
     ConnectionStatus.UNAUTHORIZED -> R.string.connection_unauthorized
+    ConnectionStatus.UNKNOWN_PLAN -> R.string.connection_unknown_plan
     ConnectionStatus.ERROR -> R.string.connection_error
 }

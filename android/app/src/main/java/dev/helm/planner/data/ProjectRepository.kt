@@ -8,6 +8,7 @@ import dev.helm.planner.data.remote.RemoteJson
 import dev.helm.planner.data.remote.SendResult
 import dev.helm.planner.data.remote.TaskRemote
 import dev.helm.planner.domain.ProjectRules
+import dev.helm.planner.sample.SamplePlan
 import dev.helm.planner.sync.DrainResult
 import dev.helm.planner.sync.OutboxProcessor
 import dev.helm.planner.sync.RoomOutboxStore
@@ -39,16 +40,41 @@ class ProjectRepository(
 
     suspend fun add(name: String, color: String? = null, icon: String? = null, note: String? = null): Project = command { server ->
         validate(name, color, icon, note)
+        val project = create(server, name, color, icon, note)
+        db.projects().upsert(listOf(project))
+        refresh(server)
+        project
+    }
+
+    private suspend fun create(server: TaskRemote, name: String, color: String?, icon: String?, note: String?): Project {
         val result = send(server, ADD, buildJsonObject {
             put("name", requireNotNull(ProjectRules.name(name)))
             color?.let { put("color", it) }
             icon?.trim()?.takeIf { it.isNotEmpty() }?.let { put("icon", it) }
             note?.takeIf { it.isNotBlank() }?.let { put("note", it) }
         }) as JsonObject
-        val project = parse(requireNotNull(result["project"]))
-        db.projects().upsert(listOf(project))
-        refresh(server)
-        project
+        return parse(requireNotNull(result["project"]))
+    }
+
+    /**
+     * Gives a server that does not know the plan on the phone the phone's projects: one of the same name is used, any
+     * other is made. Returns the server's id for each local one, null for an archived one, which takes no new tasks.
+     */
+    suspend fun sendAll(): Map<String, String?> = commands.withLock {
+        val mine = db.projects().all().filterNot { SamplePlan.isSample(it.localId) }
+        if (mine.isEmpty()) return@withLock emptyMap()
+        val server = remote() ?: throw ProjectConnectionRequired()
+        val theirs = RemoteJson.projects(value(server.query(RemoteJson.QUERY_PROJECTS, JsonObject(emptyMap()))))
+        mine.associate { project ->
+            val there = theirs.firstOrNull { ProjectRules.nameKey(it.name) == ProjectRules.nameKey(project.name) }
+                ?: create(server, project.name, project.color, project.icon, project.note).let { made ->
+                    if (!project.archived) made else parse(send(server, UPDATE, buildJsonObject {
+                        put("projectId", made.serverId)
+                        put("archived", true)
+                    }))
+                }
+            project.localId to there.serverId.takeUnless { there.archived }
+        }
     }
 
     suspend fun update(id: String, name: String, color: String?, icon: String?, note: String?) = command { server ->
@@ -124,7 +150,7 @@ class ProjectRepository(
         val processor = OutboxProcessor(RoomOutboxStore(db), server)
         var drained = processor.drain()
         while (drained == DrainResult.MORE_LEFT) drained = processor.drain()
-        if (drained != DrainResult.DONE) throw ProjectConnectionRequired()
+        if (drained != DrainResult.DONE && drained != DrainResult.ONLY_STUCK) throw ProjectConnectionRequired()
         refresh(server)
         block(server)
     }

@@ -54,13 +54,13 @@ sealed interface SendResult {
     /** The server applied the mutation (or had already applied it: same `clientId`). */
     data class Applied(val value: JsonElement) : SendResult
 
-    /** The server's function refused it for good (bad argument, task gone); resending cannot help. [code] is the error's `code`, if any. */
-    data class Rejected(val message: String, val code: String? = null) : SendResult
+    /** The server's function refused it for good (bad argument, task gone): it said so with one of its own error codes ([code]). */
+    data class Rejected(val message: String, val code: String) : SendResult
 
     /** The token is missing, wrong or expired; keep the change until the user fixes it. */
     data object Unauthorized : SendResult
 
-    /** No answer or a transient server problem; try again later. */
+    /** No answer, or an error that is not the function's own refusal (a paused or crashed server); try again later. */
     data class Failed(val message: String) : SendResult
 }
 

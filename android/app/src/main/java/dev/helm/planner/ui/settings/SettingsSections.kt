@@ -149,10 +149,10 @@ private fun remindersValue(minutes: List<Int>): String = when (minutes.size) {
     else -> pluralStringResource(R.plurals.settings_reminders_count, minutes.size, minutes.size)
 }
 
-/** The connection in a word or two; a refused sign-in or an unreachable server is something to fix. */
+/** The connection in a word or two; a refused sign-in, an unreachable server or one with another plan is something to fix. */
 @Composable
 private fun connectionValue(connection: ConnectionStatus): String = when (connection) {
-    ConnectionStatus.UNAUTHORIZED, ConnectionStatus.ERROR -> stringResource(R.string.settings_state_fix)
+    ConnectionStatus.UNAUTHORIZED, ConnectionStatus.UNKNOWN_PLAN, ConnectionStatus.ERROR -> stringResource(R.string.settings_state_fix)
     else -> {
         val locale = LocalConfiguration.current.locales[0]
         stringResource(connectionText(connection)).replaceFirstChar { it.titlecase(locale) }

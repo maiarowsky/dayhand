@@ -149,7 +149,7 @@ class ProjectRepositoryTest {
         val child = db.tasks().all().single { it.localId != parent.localId }
         repository.rename(child.localId, "Keep my edit")
         val sender = MutationSender { _, args ->
-            if ("repeatedFrom" in args) SendResult.Rejected("An older backend does not accept proof")
+            if ("repeatedFrom" in args) SendResult.Failed("An older backend does not accept proof")
             else SendResult.Applied(buildJsonObject { put("id", "parent") })
         }
         assertEquals(DrainResult.RETRY_LATER, OutboxProcessor(RoomOutboxStore(db), sender).drain())
@@ -200,11 +200,11 @@ class ProjectRepositoryTest {
         val child = db.tasks().all().single { it.localId != parent.localId }
         val sent = mutableListOf<JsonObject>()
         val sender = appliedWithServerIds(sent) { args ->
-            if (args["clientId"] == JsonPrimitive(parent.localId)) SendResult.Rejected("Title refused") else null
+            if (args["clientId"] == JsonPrimitive(parent.localId)) SendResult.Rejected("Title refused", "invalid_argument") else null
         }
-        assertEquals(DrainResult.DONE, OutboxProcessor(RoomOutboxStore(db), sender, queries = projectsQuery(p.localId to false)).drain())
-        assertTrue(db.outbox().all().isEmpty())
-        assertNull(db.tasks().byLocalId(parent.localId))
+        assertEquals(DrainResult.ONLY_STUCK, OutboxProcessor(RoomOutboxStore(db), sender, queries = projectsQuery(p.localId to false)).drain())
+        assertEquals("the refused parent waits with its changes", setOf(parent.localId), db.outbox().all().map { it.taskLocalId }.toSet())
+        assertNotNull(db.tasks().byLocalId(parent.localId))
         assertFalse("repeatedFrom" in sent.last())
         assertEquals("server-${child.localId}", db.tasks().byLocalId(child.localId)?.serverId)
     }

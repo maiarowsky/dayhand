@@ -48,7 +48,7 @@ class CalendarViewModel(
             repository.tasks,
             settings.settings,
             minuteTicks(clock),
-            connectionStatus(settings.settings, network.online, liveSync.state),
+            connectionStatus(settings.settings, network.online, liveSync.state, repository.hasStuckChanges, repository.planQuestion),
             repository.pendingChanges,
         ) { tasks, s, now, c, pending ->
             val local = Instant.ofEpochMilli(now).atZone(HelmDates.zone(s.timezone))

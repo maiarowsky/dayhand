@@ -24,7 +24,9 @@ class OutboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val backend = settings.backend ?: return Result.success()
         val processor = OutboxProcessor(container.outboxStore, container.mutationSender(backend))
         return when (processor.drain()) {
-            DrainResult.DONE -> Result.success()
+            // A retry of this work would make the changes made from now on wait out its back-off with the stuck ones;
+            // those are tried again by the 15-minute check (ApprovalPollWorker).
+            DrainResult.DONE, DrainResult.ONLY_STUCK -> Result.success()
             DrainResult.MORE_LEFT -> {
                 container.outboxScheduler.schedule()
                 Result.success()
@@ -41,7 +43,7 @@ class OutboxScheduler(private val context: Context) {
      */
     fun schedule() = enqueue(ExistingWorkPolicy.APPEND_OR_REPLACE)
 
-    /** At start and after a settings change: start over now instead of waiting out a back-off. */
+    /** At start, after a settings change and with the 15-minute check: start over instead of waiting out a back-off. */
     fun restart() = enqueue(ExistingWorkPolicy.REPLACE)
 
     private fun enqueue(policy: ExistingWorkPolicy) {

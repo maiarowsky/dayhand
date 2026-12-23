@@ -30,7 +30,7 @@ private class FakeServer : MutationSender {
         received += mutation
         when (script.removeFirstOrNull()) {
             "fail" -> return SendResult.Failed("timeout")
-            "reject" -> return SendResult.Rejected("invalid_argument")
+            "reject" -> return SendResult.Rejected("not allowed", "invalid_argument")
             "unauthorized" -> return SendResult.Unauthorized
             "lose" -> {
                 apply(mutation, args)
@@ -72,7 +72,9 @@ private class FakeStore : OutboxStore {
         ops += OutboxOp(seq, "op$seq", mutation, args.toString(), localId, args.getValue("clientId").jsonPrimitive.content, 0)
     }
 
-    override suspend fun next() = ops.firstOrNull()
+    override suspend fun next(skip: Set<Long>) = ops
+        .filter { op -> op.seq !in skip && ops.none { it.taskLocalId == op.taskLocalId && it.seq < op.seq } }
+        .minWithOrNull(compareBy({ if (it.attempts < OutboxOp.STUCK_AFTER) 0 else it.attempts }, { it.seq }))
     override suspend fun serverIdOf(taskLocalId: String) = serverIds[taskLocalId]
     override suspend fun acknowledge(op: OutboxOp, value: JsonElement) {
         ops.remove(op)
@@ -81,10 +83,9 @@ private class FakeStore : OutboxStore {
     override suspend fun reject(op: OutboxOp, reason: String) {
         ops.remove(op)
         rejected += op.mutation
-        if (op.mutation == Mutations.ADD) ops.removeAll { it.taskLocalId == op.taskLocalId }
     }
-    override suspend fun recordFailure(op: OutboxOp, reason: String) {
-        ops[ops.indexOf(op)] = op.copy(attempts = op.attempts + 1, lastError = reason)
+    override suspend fun recordFailure(op: OutboxOp, reason: String, attempts: Int) {
+        ops[ops.indexOf(op)] = op.copy(attempts = attempts, lastError = reason)
     }
     override suspend fun dropRepeatProof(op: OutboxOp) {
         ops[ops.indexOf(op)] = op.copy(argsJson = JsonObject(Json.parseToJsonElement(op.argsJson).jsonObject - OutboxProcessor.REPEAT_PROOF_KEYS).toString())
@@ -163,15 +164,58 @@ class OutboxProcessorTest {
     }
 
     @Test
-    fun `changes to a task whose add was refused are dropped too`() = runTest {
+    fun `a refused new task and its changes are kept, and the other tasks go on`() = runTest {
         store.add("a", "Too long")
         store.change(Mutations.COMPLETE, "a")
         store.add("b", "Fine")
         server.script += "reject"
 
-        assertEquals(DrainResult.DONE, processor.drain())
+        assertEquals(DrainResult.ONLY_STUCK, processor.drain())
         assertEquals(listOf("Fine"), server.tasks.values.toList())
         assertEquals(listOf(Mutations.ADD), server.applied)
+        assertEquals(listOf(Mutations.ADD, Mutations.COMPLETE), store.ops.map { it.mutation })
+        assertTrue(store.rejected.isEmpty())
+    }
+
+    @Test
+    fun `a change that failed three times lets the others go first and is tried once a run`() = runTest {
+        store.add("a", "First")
+        store.add("b", "Second")
+        server.script += listOf("fail", "fail", "fail")
+
+        assertEquals(DrainResult.RETRY_LATER, processor.drain())
+        assertEquals(DrainResult.RETRY_LATER, processor.drain())
+        assertEquals(DrainResult.ONLY_STUCK, processor.drain())
+        assertEquals(listOf("Second"), server.tasks.values.toList())
+
+        server.script += "fail"
+        assertEquals(DrainResult.ONLY_STUCK, processor.drain())
+        assertEquals(4, store.ops.single().attempts)
+        assertEquals(DrainResult.DONE, processor.drain())
+        assertEquals(listOf("Second", "First"), server.tasks.values.toList())
+    }
+
+    @Test
+    fun `a server that takes nothing is not asked about every stuck change in each run`() = runTest {
+        repeat(10) { store.add("t$it", "Task $it") }
+        store.ops.replaceAll { it.copy(attempts = OutboxOp.STUCK_AFTER) }
+        repeat(20) { server.script += "fail" }
+
+        assertEquals(DrainResult.ONLY_STUCK, processor.drain())
+        assertEquals(OutboxProcessor.MAX_FAILURES, server.received.size)
+        assertEquals(10, store.ops.size)
+    }
+
+    @Test
+    fun `refused changes that are kept come to rest, however many they are`() = runTest {
+        repeat(10) { store.add("t$it", "Too long $it") }
+        repeat(100) { server.script += "reject" }
+        val small = OutboxProcessor(store, server, maxOpsPerRun = 4)
+
+        val runs = (1..20).first { small.drain() == DrainResult.ONLY_STUCK }
+        assertTrue("each is tried, and then only a few again", server.received.size < 20)
+        assertEquals(10, store.ops.size)
+        assertTrue("$runs runs", runs < 6)
     }
 
     @Test
@@ -180,8 +224,8 @@ class OutboxProcessorTest {
         server.script += "unauthorized"
 
         assertEquals(DrainResult.UNAUTHORIZED, processor.drain())
-        assertEquals(1, store.ops.size)
-        assertEquals("unauthorized", store.ops.first().lastError)
+        assertEquals("unauthorized", store.ops.single().lastError)
+        assertEquals("a signed-out phone says nothing about the change", 0, store.ops.single().attempts)
     }
 
     @Test

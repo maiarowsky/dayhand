@@ -70,7 +70,10 @@ class SettingsViewModel(
 
     val state: StateFlow<SettingsData?> = combine(
         container.settings.settings,
-        connectionStatus(container.settings.settings, container.network.online, container.liveSync.state),
+        connectionStatus(
+            container.settings.settings, container.network.online, container.liveSync.state,
+            container.repository.hasStuckChanges, container.repository.planQuestion,
+        ),
         container.repository.pendingChanges,
         combine(export, backup, ::Pair),
         container.repository.hasSample,

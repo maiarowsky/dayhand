@@ -69,4 +69,22 @@
     <string name="sample_banner">These are sample tasks to show what Dayhand can do.</string>
     <string name="sample_remove">Remove them</string>
     <string name="sample_row">Remove sample tasks</string>
+
+    <!-- Changes the server keeps failing to take, and a server that knows none of the tasks -->
+    <plurals name="status_stuck">
+        <item quantity="one">%1$d change could not be sent yet. It stays on this phone, and Dayhand keeps trying.</item>
+        <item quantity="other">%1$d changes could not be sent yet. They stay on this phone, and Dayhand keeps trying.</item>
+    </plurals>
+    <string name="status_unknown_plan">This server has none of the tasks on this phone. Nothing was removed; syncing waits for your choice.</string>
+    <string name="connection_unknown_plan">waiting for your choice about the tasks on this phone</string>
+    <string name="unknown_plan_choose">Choose</string>
+    <string name="unknown_plan_title">The server does not know these tasks</string>
+    <string name="unknown_plan_text">The server has none of the tasks on this phone (%1$d). It may be new, emptied or restored from another copy. Nothing was removed.</string>
+    <string name="unknown_plan_hint">If the tasks are only on this phone, send them to the server. If the server already has this plan, for example from an export, remove them from the phone; otherwise you would have every task twice.</string>
+    <string name="unknown_plan_send">Send to the server</string>
+    <string name="unknown_plan_remove">Remove from this phone</string>
+    <string name="unknown_plan_later">Decide later</string>
+    <string name="unknown_plan_failed">That did not work, and nothing was removed. Check the connection and try again.</string>
+    <string name="unknown_plan_remove_title">Remove these tasks from this phone?</string>
+    <string name="unknown_plan_remove_text">The server does not have them, so this phone may hold the only copy. To keep it, save a backup first (Settings → Data → Backup).</string>
 </resources>
