@@ -505,11 +505,10 @@ class TaskRepository(
         db.withTransaction {
             val tasks = db.tasks().all()
             val completing = db.outbox().all().filter { it.mutation == Mutations.COMPLETE }.map { it.taskLocalId }
-            val repeating = tasks.filter { it.repeat != null && it.status != TaskStatus.DONE && !it.inTrash }.map { it.title }
             for (task in tasks) {
                 val formerId = task.serverId?.takeIf { it in unknown } ?: continue
-                // Ticked off here since the last word from its server, with no next occurrence on the phone: this server makes it.
-                val nextIsDue = (task.serverUpdatedAt == null || task.localId in completing) && task.title !in repeating
+                // Ticked off here and not sent yet, or sent and its next occurrence never came back: this server makes it.
+                val nextIsDue = task.localId in completing || (task.serverUpdatedAt == null && tasks.none { it.follows(task) })
                 val sent = task.copy(
                     serverId = null,
                     clientId = task.clientId ?: formerId,
@@ -531,6 +530,12 @@ class TaskRepository(
         }
         question.value = null
         onOutboxChanged()
+    }
+
+    /** Whether this open task is the next occurrence of [done]: the same title, time and rule, of which `count` and `monthDay` move on. */
+    private fun Task.follows(done: Task): Boolean {
+        fun rule(task: Task) = task.repeat?.copy(count = null, monthDay = null)
+        return status != TaskStatus.DONE && !inTrash && title == done.title && dueTime == done.dueTime && rule(this) == rule(done)
     }
 
     /** Answers [planQuestion]: the tasks leave the phone, with their waiting changes; everything else stays. */

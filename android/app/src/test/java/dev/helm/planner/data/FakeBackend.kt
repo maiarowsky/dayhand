@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -112,10 +113,13 @@ class FakeBackend(private val deployment: String = "a") : HttpTransport {
         return insert(args)
     }
 
-    /** The next occurrence has no `clientId`, and the task that is done keeps its repeat rule. */
+    /** The next occurrence has no `clientId` and one less to `count`; the task that is done keeps its repeat rule. */
     private fun complete(task: JsonObject): JsonObject {
         if (task["status"] == DONE) return task
-        if ("repeat" in task) insert(task - "clientId" - "status" - "isNow" - "ref" - "createdAt" - "updatedAt")
+        task["repeat"]?.jsonObject?.let { rule ->
+            val left = rule["count"]?.let { mapOf("count" to JsonPrimitive(it.jsonPrimitive.int - 1)) }.orEmpty()
+            insert(task - "clientId" - "status" - "isNow" - "ref" - "createdAt" - "updatedAt" + ("repeat" to JsonObject(rule + left)))
+        }
         return patch(task.getValue("id").jsonPrimitive.content, mapOf("status" to DONE, "completedAt" to JsonPrimitive(time)))
     }
 

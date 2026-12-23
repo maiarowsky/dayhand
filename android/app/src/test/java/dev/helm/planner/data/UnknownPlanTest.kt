@@ -55,6 +55,19 @@ class UnknownPlanTest {
         receive()
     }
 
+    /** Two repeating tasks that differ only in their time of day. */
+    private suspend fun makeMorningAndEvening() {
+        for (time in listOf("08:00", "20:00")) server.make("Water the plants", buildJsonObject {
+            put("dueDate", "2026-10-22")
+            put("dueTime", time)
+            put("repeat", buildJsonObject { put("every", "day"); put("interval", 1); put("count", 5) })
+        })
+        receive()
+    }
+
+    private suspend fun evening() = db.tasks().all().single { it.dueTime == "20:00" }.localId
+    private suspend fun openTimes() = db.tasks().all().filter { it.status == TaskStatus.TODO }.mapNotNull { it.dueTime }.sorted()
+
     @Test fun aServerThatKnowsNoneOfTheTasksRemovesNothingAndAsks() = runBlocking {
         repository.add("Made here", null, null, null)
         send()
@@ -279,6 +292,40 @@ class UnknownPlanTest {
         repeat(2) { sync() }
         assertEquals(2, server.titles.size)
         assertEquals(listOf(TaskStatus.TODO, TaskStatus.DONE), db.tasks().all().map { it.status }.sorted())
+    }
+
+    @Test fun repeatingTasksOfTheSameNameAllGoOnOnTheNewServer() = runBlocking {
+        makeMorningAndEvening()
+        server = FakeBackend("b")
+        receive()
+        repository.complete(evening())
+        repository.sendUnknown()
+        sync()
+        assertEquals(listOf("08:00", "20:00"), openTimes())
+    }
+
+    @Test fun aCompletionTheOldServerStillTookIsNotTakenForTheOtherTaskOfThatName() = runBlocking {
+        makeMorningAndEvening()
+        repository.complete(evening())
+        send() // It was done there, but the next date never came back.
+        server = FakeBackend("b")
+        receive()
+        repository.sendUnknown()
+        sync()
+        assertEquals(listOf("08:00", "20:00"), openTimes())
+    }
+
+    @Test fun aNextDateThatCameBeforeTheAnswerIsNotMadeAgain() = runBlocking {
+        makeMorningAndEvening()
+        repository.complete(evening())
+        // The feed is often faster than the answer to the change itself.
+        OutboxProcessor(RoomOutboxStore(db), { change, args -> server.remote.send(change, args).also { receive() } }).drain()
+        assertEquals(listOf("08:00", "20:00"), openTimes())
+        server = FakeBackend("b")
+        receive()
+        repository.sendUnknown()
+        sync()
+        assertEquals(listOf("08:00", "20:00"), openTimes())
     }
 
     @Test fun anAnswerThatFailsChangesNothingAndCanBeGivenAgain() = runBlocking {
