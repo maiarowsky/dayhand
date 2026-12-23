@@ -343,6 +343,8 @@ field; `dayhand key revoke` lists them.
 
 One thing may need a change: an integration that manages webhooks or the calendar feed with an `agent` key is
 now refused (`403`). Manage them yourself with `dayhand`, or give it a `cli` key, which acts as you.
+Check the kind of your own key too, with `dayhand key list`. If it is `agent`, make a `cli` key as the
+deployment admin ([Keys and actors](mcp.md#keys-and-actors)) and sign in with it.
 
 Rollback: 0.14.x's schema does not know the field, so Convex refuses to deploy it while any webhook has it.
 Remove the webhooks added since the upgrade (`dayhand webhook rm <id> --yes`), deploy 0.14.x and add them again.

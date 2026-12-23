@@ -411,6 +411,8 @@ describe("the fields a request lists", () => {
     ["update_task", { taskId: "#3" }, "none"],
     ["update_project", { projectId: "Home", archived: true }, "archived"],
     ["add_task", { title: "New", projectId: "Home" }, "projectId, title"],
+    ["add_task", { title: "New", proposal: true }, "proposedAt, requestedBy, title"],
+    ["add_task", { title: "New", proposal: false }, "title"],
     // What the tool changes by itself is listed too, under the names a task has.
     ["reschedule_task", { taskId: "#3", dueDate: null }, "dueDate, dueTime"],
     ["set_status", { taskId: "#3", status: "doing" }, "status, completedAt"],
@@ -425,6 +427,18 @@ describe("the fields a request lists", () => {
     ["claim_task", { taskId: "#3", minutes: 30 }, "claimedBy, claimExpiresAt"],
     ["renew_claim", { taskId: "#3", minutes: 30 }, "claimExpiresAt"],
     ["release_task", { taskId: "#3", note: "Stopped at step 2" }, "claimedBy, claimExpiresAt, resumeNote"],
+    ["request_approval", { taskId: "#3", action: "Send it", options: [], reversible: true }, "expiresAt, action, options, reversible, taskId"],
+    ["request_approval", { action: "Send it", options: [], reversible: true, expiresInMinutes: 30 }, "expiresAt, action, options, reversible"],
+    [
+      "import_backlog",
+      { files: [{ path: "backlog/tasks/task-1.md", content: "" }] },
+      "title, note, status, links, acceptance, plan, proof, completedAt, archivedAt, proposedAt, requestedBy, source, dependsOn",
+    ],
+    [
+      "import_backlog",
+      { files: [], projectId: "Home" },
+      "title, note, status, links, acceptance, plan, proof, completedAt, archivedAt, proposedAt, requestedBy, source, dependsOn, projectId",
+    ],
   ])("%s %o: %s", async (tool, call, fields) => {
     const { detail } = await requestForPolicy(memoryCtx(), AGENT, tool, call, true);
     expect(detail!.split("\n")[0]).toBe(`Fields that will change: ${fields}`);

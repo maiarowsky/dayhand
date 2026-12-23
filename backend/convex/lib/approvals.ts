@@ -243,7 +243,7 @@ export async function policyHash(identity: Identity, tool: string, input: Record
   return sha256Hex(JSON.stringify([holder, tool, callArguments(input)]));
 }
 
-/** The fields a tool changes by itself, whatever its call names (lib/taskOps.ts, lib/agentWork.ts). */
+/** The fields a tool changes by itself, whatever its call names (lib/taskOps.ts, lib/agentWork.ts, lib/backlogOps.ts). */
 function ownChanges(tool: string, input: Record<string, unknown>): string[] {
   switch (tool === "set_status" && input.status === "done" ? "complete_task" : tool) {
     case "complete_task":
@@ -263,17 +263,29 @@ function ownChanges(tool: string, input: Record<string, unknown>): string[] {
       return ["claimedBy", "claimExpiresAt"];
     case "renew_claim":
       return ["claimExpiresAt"];
+    case "add_task":
+      return input.proposal ? ["proposedAt", "requestedBy"] : [];
+    case "request_approval":
+      return ["expiresAt"];
+    case "import_backlog":
+      return [
+        "title", "note", "status", "links", "acceptance", "plan", "proof", "completedAt",
+        "archivedAt", "proposedAt", "requestedBy", "source", "dependsOn",
+      ];
     default:
       return input.dueDate === null ? ["dueDate", "dueTime"] : [];
   }
 }
 
+/** Arguments that are no field of a record; ownChanges names the fields they set. */
+const INPUT_ONLY = new Set(["minutes", "proposal", "expiresInMinutes", "files"]);
+
 /** Every field a call will change: the tool's own and the ones the call names, without what it only points at. */
 function changedFields(tool: string, input: Record<string, unknown>): string[] {
-  const target = tool === "update_project" ? "projectId" : "taskId";
+  const target = tool === "update_project" ? "projectId" : tool === "request_approval" ? undefined : "taskId";
   const named = Object.keys(input)
-    .filter((name) => name !== target && !RETIRED_FIELDS.has(name))
-    .map((name) => (name === "minutes" ? "claimExpiresAt" : tool === "release_task" && name === "note" ? "resumeNote" : name));
+    .filter((name) => name !== target && !INPUT_ONLY.has(name) && !RETIRED_FIELDS.has(name))
+    .map((name) => (tool === "release_task" && name === "note" ? "resumeNote" : name));
   return [...new Set([...ownChanges(tool, input), ...named])];
 }
 
