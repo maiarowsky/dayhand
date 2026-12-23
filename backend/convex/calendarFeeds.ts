@@ -1,13 +1,15 @@
 // The read-only calendar feed: one secret address per user that serves the
 // plan as iCalendar (lib/ical.ts) to Google Calendar, Apple Calendar and
 // anything else that subscribes by URL. A new address replaces the old one,
-// which then answers 404. Tokens are drawn in actions (mutations have a
-// deterministic random source) and never written to logs or to the history.
+// which then answers 404; revoking a full API key, which could read the address,
+// replaces it too. Only the owner manages the feed or sees its address. Tokens
+// are drawn in actions (mutations have a deterministic random source) and never
+// written to logs or to the history.
 // Threat model: docs/calendar.md.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { identityOf, loadSettings, recordEvent, type Identity } from "./lib/core";
+import { identityOf, loadSettings, ownerOnlyWithLiveKey, recordEvent, type Identity } from "./lib/core";
 import { renderCalendar } from "./lib/ical";
 import { newCalendarToken, timingSafeEqual } from "./lib/secrets";
 import { identityFields as identityArgs } from "./lib/validators";
@@ -40,8 +42,11 @@ async function feedRow(ctx: QueryCtx, userId: string) {
     .unique();
 }
 
+const managing = (ctx: QueryCtx, identity: Identity) => ownerOnlyWithLiveKey(ctx, identity, "manage the calendar feed");
+
 /** The user's feed, or null when it is off. */
 export async function getFeed(ctx: QueryCtx, identity: Identity): Promise<CalendarFeed | null> {
+  await managing(ctx, identity);
   const row = await feedRow(ctx, identity.userId);
   return row ? feedView(row) : null;
 }
@@ -64,6 +69,7 @@ export const create = internalAction({
 export const store = internalMutation({
   args: { ...identityArgs, replace: v.optional(v.boolean()), selector: v.string(), secret: v.string() },
   handler: async (ctx, input): Promise<CalendarFeed> => {
+    await managing(ctx, input);
     const { userId, replace, selector, secret } = input;
     const current = await feedRow(ctx, userId);
     if (current && !replace) return feedView(current);
@@ -75,13 +81,29 @@ export const store = internalMutation({
   },
 });
 
-/** Turns the feed off: its address answers 404 from now on. */
-export async function revokeFeed(ctx: MutationCtx, identity: Identity): Promise<{ revoked: boolean }> {
-  const current = await feedRow(ctx, identity.userId);
-  if (!current) return { revoked: false };
+/** Ends the current address, if there is one: it answers 404 from now on. */
+async function endAddress(ctx: MutationCtx, by: Identity): Promise<boolean> {
+  const current = await feedRow(ctx, by.userId);
+  if (!current) return false;
   await ctx.db.delete(current._id);
-  await recordEvent(ctx, identityOf(identity), { action: "calendarFeed.revoke" });
-  return { revoked: true };
+  await recordEvent(ctx, identityOf(by), { action: "calendarFeed.revoke" });
+  return true;
+}
+
+/** Turns the feed off. */
+export async function revokeFeed(ctx: MutationCtx, identity: Identity): Promise<{ revoked: boolean }> {
+  await managing(ctx, identity);
+  return { revoked: await endAddress(ctx, identity) };
+}
+
+/**
+ * A new address after a full API key was revoked (apiKeys.ts); false when the feed is off. The old
+ * one ends in this transaction and the new one is drawn right after it, so a failure leaves the feed off.
+ */
+export async function changeAddress(ctx: MutationCtx, by: Identity): Promise<boolean> {
+  if (!(await endAddress(ctx, by))) return false;
+  await ctx.scheduler.runAfter(0, internal.calendarFeeds.create, { userId: by.userId, actor: "app", actorName: "calendar" });
+  return true;
 }
 
 export const revoke = internalMutation({ args: identityArgs, handler: (ctx, input) => revokeFeed(ctx, input) });

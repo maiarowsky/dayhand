@@ -56,6 +56,16 @@ export function ownerOnly(identity: Identity, what: string) {
   if (identity.actor === "agent") fail("forbidden", `Only the owner can ${what} (in the app or with a cli key)`);
 }
 
+/**
+ * ownerOnly for what lasts longer than the key: webhooks and the calendar address. A request that was
+ * still running when its key was revoked is refused, so it leaves nothing the revocation did not end.
+ */
+export async function ownerOnlyWithLiveKey(ctx: QueryCtx, identity: Identity, what: string) {
+  ownerOnly(identity, what);
+  const key = identity.keyId === undefined ? null : await ctx.db.get(identity.keyId);
+  if (key?.revokedAt !== undefined) fail("forbidden", `This API key was revoked and can no longer ${what}`);
+}
+
 export const DEFAULT_SETTINGS = {
   timezone: "Europe/London",
   summaryTime: "05:00",

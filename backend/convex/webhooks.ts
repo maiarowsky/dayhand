@@ -4,12 +4,13 @@
 // a delivery that does not get a 2xx is tried again after the delays of
 // RETRY_DELAYS_S, with the same webhook-id and body. A webhook whose deliveries
 // fail on every attempt DISABLE_AFTER times in a row is turned off, with the
-// reason in its listing and in the history.
+// reason in its listing and in the history; so is one whose API key is revoked.
+// Only the owner manages webhooks: an address may hold a secret of its own.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { fail, identityOf, recordEvent } from "./lib/core";
+import { fail, identityOf, ownerOnlyWithLiveKey, recordEvent, type Identity } from "./lib/core";
 import { serverEnv } from "./lib/env";
 import { SERVER_INFO } from "./lib/mcpProtocol";
 import { identityFields as identityArgs } from "./lib/validators";
@@ -82,9 +83,13 @@ const deliveryView = (d: Doc<"webhookDeliveries">) => ({
   payload: JSON.parse(d.payload) as unknown,
 });
 
-async function ownWebhook(ctx: QueryCtx, userId: string, webhookId: Id<"webhooks">) {
+const managing = (ctx: QueryCtx, identity: Identity) => ownerOnlyWithLiveKey(ctx, identity, "manage webhooks");
+
+/** One of the caller's webhooks, for the owner only. */
+async function ownWebhook(ctx: QueryCtx, identity: Identity, webhookId: Id<"webhooks">) {
+  await managing(ctx, identity);
   const webhook = await ctx.db.get(webhookId);
-  if (!webhook || webhook.userId !== userId) fail("not_found", `Webhook ${webhookId} not found`);
+  if (!webhook || webhook.userId !== identity.userId) fail("not_found", `Webhook ${webhookId} not found`);
   return webhook;
 }
 
@@ -114,6 +119,7 @@ export const create = internalAction({
 export const insert = internalMutation({
   args: { ...identityArgs, ...createArgs, secret: v.string() },
   handler: async (ctx, input): Promise<WebhookView> => {
+    await managing(ctx, input);
     const problem = targetProblem(input.url);
     if (problem) fail("invalid_argument", problem);
     const events = [...new Set(input.events ?? DEFAULT_WEBHOOK_EVENTS)];
@@ -127,6 +133,7 @@ export const insert = internalMutation({
       events,
       description,
       secret: input.secret,
+      keyId: input.keyId,
       createdAt: Date.now(),
       failureStreak: 0,
     });
@@ -137,19 +144,22 @@ export const insert = internalMutation({
 
 export const list = internalQuery({
   args: identityArgs,
-  handler: async (ctx, { userId }) => (await userWebhooks(ctx, userId)).map(view),
+  handler: async (ctx, input) => {
+    await managing(ctx, input);
+    return (await userWebhooks(ctx, input.userId)).map(view);
+  },
 });
 
 export const get = internalQuery({
   args: { ...identityArgs, webhookId: v.id("webhooks") },
-  handler: async (ctx, { userId, webhookId }) => view(await ownWebhook(ctx, userId, webhookId)),
+  handler: async (ctx, input) => view(await ownWebhook(ctx, input, input.webhookId)),
 });
 
 /** Removes a webhook and its delivery log; deliveries still waiting are dropped. */
 export const remove = internalMutation({
   args: { ...identityArgs, webhookId: v.id("webhooks") },
   handler: async (ctx, input) => {
-    const webhook = await ownWebhook(ctx, input.userId, input.webhookId);
+    const webhook = await ownWebhook(ctx, input, input.webhookId);
     const deliveries = await ctx.db
       .query("webhookDeliveries")
       .withIndex("by_webhook", (q) => q.eq("webhookId", webhook._id))
@@ -161,13 +171,18 @@ export const remove = internalMutation({
   },
 });
 
-/** Turns a webhook back on after it was turned off for failing. */
+/**
+ * Turns a webhook back on after it was turned off for failing or with its API key. The key that
+ * turns it on takes the place of a revoked one, so that revoking it turns the webhook off again.
+ */
 export const enable = internalMutation({
   args: { ...identityArgs, webhookId: v.id("webhooks") },
   handler: async (ctx, input) => {
-    const webhook = await ownWebhook(ctx, input.userId, input.webhookId);
+    const webhook = await ownWebhook(ctx, input, input.webhookId);
     if (webhook.disabledAt === undefined) return view(webhook);
-    await ctx.db.patch(webhook._id, { disabledAt: undefined, disabledReason: undefined, failureStreak: 0 });
+    const adder = webhook.keyId === undefined ? null : await ctx.db.get(webhook.keyId);
+    const keyId = adder?.revokedAt !== undefined && input.keyId !== undefined ? input.keyId : webhook.keyId;
+    await ctx.db.patch(webhook._id, { keyId, disabledAt: undefined, disabledReason: undefined, failureStreak: 0 });
     await recordEvent(ctx, identityOf(input), { action: "webhook.enable", after: { webhookId: webhook._id } });
     return view((await ctx.db.get(webhook._id))!);
   },
@@ -177,7 +192,7 @@ export const enable = internalMutation({
 export const test = internalMutation({
   args: { ...identityArgs, webhookId: v.id("webhooks") },
   handler: async (ctx, input) => {
-    const webhook = await ownWebhook(ctx, input.userId, input.webhookId);
+    const webhook = await ownWebhook(ctx, input, input.webhookId);
     const at = Date.now();
     const payload = JSON.stringify({ type: "webhook.test", timestamp: new Date(at).toISOString(), data: { webhookId: webhook._id } });
     const deliveryId = await queueDelivery(ctx, webhook, `msg_test_${webhook._id}_${at}`, "webhook.test", payload);
@@ -189,8 +204,8 @@ export const test = internalMutation({
 /** The newest deliveries of a webhook (default 50, at most 200), with every attempt. */
 export const deliveries = internalQuery({
   args: { ...identityArgs, webhookId: v.id("webhooks"), ...webhookArgs.deliveries },
-  handler: async (ctx, { userId, webhookId, limit }) => {
-    await ownWebhook(ctx, userId, webhookId);
+  handler: async (ctx, { webhookId, limit, ...identity }) => {
+    await ownWebhook(ctx, identity, webhookId);
     const count = limit ?? DEFAULT_LIST;
     if (!Number.isInteger(count) || count < 1 || count > 200) fail("invalid_argument", "limit must be a whole number from 1 to 200");
     const rows = await ctx.db
@@ -201,6 +216,27 @@ export const deliveries = internalQuery({
     return rows.map(deliveryView);
   },
 });
+
+// ---- When an API key is revoked (apiKeys.ts) ----
+
+/** Turns off the webhooks this key added, except those already off, and returns them. */
+export async function turnOffKeyWebhooks(ctx: MutationCtx, by: Identity, key: Doc<"apiKeys">, now: number): Promise<WebhookView[]> {
+  const turnedOff: WebhookView[] = [];
+  const reason = `API key ${key._id} (${key.name}) was revoked`;
+  for (const webhook of await userWebhooks(ctx, key.userId)) {
+    if (webhook.keyId !== key._id || webhook.disabledAt !== undefined) continue;
+    const off = { disabledAt: now, disabledReason: reason };
+    await ctx.db.patch(webhook._id, off);
+    await recordEvent(ctx, by, { action: "webhook.disable", after: { webhookId: webhook._id, url: webhook.url, reason } });
+    turnedOff.push(view({ ...webhook, ...off }));
+  }
+  return turnedOff;
+}
+
+/** The webhooks from before 0.15.0, which do not say which key added them. */
+export async function webhooksWithoutKey(ctx: QueryCtx, userId: string): Promise<WebhookView[]> {
+  return (await userWebhooks(ctx, userId)).filter((webhook) => webhook.keyId === undefined).map(view);
+}
 
 // ---- Delivering ----
 

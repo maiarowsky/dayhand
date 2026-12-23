@@ -671,7 +671,7 @@ export const SCHEMA_DEFS: Record<string, Record<string, unknown>> = {
   },
   "api-key-revoke": {
     "title": "Revoked API key",
-    "description": "DELETE /api/v1/keys/{keyId} (dayhand key revoke): the key and when it was revoked (the first time, when it already was).",
+    "description": "DELETE /api/v1/keys/{keyId} (dayhand key revoke): the key, when it was revoked (the first time, when it already was) and what ended with it. Fields may be added.",
     "type": "object",
     "required": [
       "id",
@@ -684,6 +684,24 @@ export const SCHEMA_DEFS: Record<string, Record<string, unknown>> = {
       "revokedAt": {
         "type": "integer",
         "description": "Unix milliseconds"
+      },
+      "calendarAddressChanged": {
+        "type": "boolean",
+        "description": "true: the calendar address stopped working and a new one takes its place, since the key could read it (since 0.15.0)"
+      },
+      "webhooksTurnedOff": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/webhook"
+        },
+        "description": "The webhooks this key added, turned off by this call; only for the owner (since 0.15.0)"
+      },
+      "webhooksWithoutKey": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/webhook"
+        },
+        "description": "Webhooks from before 0.15.0, which do not say which key added them: left as they are, for the owner to check; only for the owner (since 0.15.0)"
       }
     }
   },
@@ -2839,7 +2857,7 @@ export const SCHEMA_DEFS: Record<string, Record<string, unknown>> = {
       },
       "enabled": {
         "type": "boolean",
-        "description": "false after it was turned off for failing; POST /webhooks/{id}/enable (dayhand webhook enable) turns it on"
+        "description": "false after it was turned off for failing, or because the API key that added it was revoked (since 0.15.0); POST /webhooks/{id}/enable (dayhand webhook enable) turns it on"
       },
       "disabledAt": {
         "type": [

@@ -1,10 +1,11 @@
 // The calendar feed against the local backend: turning it on with an API key
 // or from the app, reading /cal/<token>.ics, a new address making the old one
-// 404, turning it off, and the .ics export through MCP and the app.
+// 404, turning it off, that only the owner manages it, the new address when a
+// full API key is revoked, and the .ics export through MCP and the app.
 import ICAL from "ical.js";
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../convex/_generated/api";
-import { appClient, asUser, callTool, createKey, helm, mcpClient, newUserId } from "./helpers";
+import { admin, appClient, asUser, callTool, createKey, helm, mcpClient, newUserId, openApiChecker, rest } from "./helpers";
 
 type Feed = { url: string; webcalUrl: string; googleCalendarUrl: string; createdAt: number };
 
@@ -139,6 +140,115 @@ describe("calendar feed", () => {
     expect((await getIcs(feed.url)).status).toBe(404);
     expect(await client.mutation(api.app.revokeCalendarFeed, {})).toEqual({ revoked: true });
     expect((await getIcs(replaced.url)).status).toBe(404);
+  });
+});
+
+describe("only the owner manages the calendar feed", () => {
+  test("an agent key with scope full is refused, reading the address included; the feed stays as it was", async () => {
+    const { userId, key } = await owner();
+    const { feed } = (await request(key, "POST", "/calendar/feed")).body;
+    const agent = await createKey(userId, "planner", "agent");
+    for (const [method, path] of [
+      ["GET", "/calendar/feed"],
+      ["POST", "/calendar/feed"],
+      ["POST", "/calendar/feed/rotate"],
+      ["POST", "/calendar/feed/revoke"],
+    ] as const) {
+      expect(await request(agent, method, path), `${method} ${path}`).toMatchObject({ status: 403, body: { error: "forbidden" } });
+    }
+    expect((await request(key, "GET", "/calendar/feed")).body.feed).toEqual(feed);
+    // The guard is in the domain, not just in the HTTP endpoints.
+    await expect(asUser(userId, "agent").query(internal.calendarFeeds.get)).rejects.toThrow(/Only the owner/);
+    await expect(asUser(userId, "agent").mutation(internal.calendarFeeds.revoke)).rejects.toThrow(/Only the owner/);
+  });
+});
+
+describe("the calendar address when an API key is revoked", () => {
+  const create = (userId: string, fields: Record<string, unknown>) =>
+    admin().action(internal.apiKeys.create, { userId, actor: "app", name: "lost", ...fields }) as Promise<{ id: string; key: string }>;
+
+  /** The feed once the new address, drawn right after the revocation, is there. */
+  async function newFeed(key: string): Promise<Feed> {
+    const end = Date.now() + 15_000;
+    for (;;) {
+      const { feed } = (await request(key, "GET", "/calendar/feed")).body;
+      if (feed) return feed;
+      if (Date.now() > end) throw new Error("Timed out waiting for the new calendar address");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
+  test.each(["cli", "agent"])("revoking a full %s key changes it: the old one is a 404 at once", async (kind) => {
+    const { conforms } = await openApiChecker();
+    const { userId, user, key } = await owner();
+    await user.mutation(internal.ops.add, { title: "Dentist", dueDate: "2026-11-03" });
+    const old: Feed = (await request(key, "POST", "/calendar/feed")).body.feed;
+    const lost = await create(userId, { kind });
+
+    const revoked = await rest(key, "DELETE", `/keys/${lost.id}`);
+    expect(revoked.body).toMatchObject({ id: lost.id, calendarAddressChanged: true });
+    expect(conforms("DELETE", `/keys/${lost.id}`, revoked)).toEqual([]);
+    expect((await getIcs(old.url)).status).toBe(404);
+    const feed = await newFeed(key);
+    expect(feed.url).not.toBe(old.url);
+    expect((await getIcs(feed.url)).text).toContain("SUMMARY:Dentist\r\n");
+    for (const { url } of [old, feed]) expect(JSON.stringify(revoked.body)).not.toContain(url);
+
+    // Revoking it again changes nothing more.
+    const again = await rest(key, "DELETE", `/keys/${lost.id}`);
+    expect(again.body).toMatchObject({ revokedAt: revoked.body.revokedAt, calendarAddressChanged: false });
+    expect((await request(key, "GET", "/calendar/feed")).body.feed).toEqual(feed);
+  });
+
+  test("a key that only reads or writes never saw it, so it stays; a feed that is off stays off", async () => {
+    const { userId, key } = await owner();
+    const off = await rest(key, "DELETE", `/keys/${(await create(userId, {})).id}`);
+    expect(off.body.calendarAddressChanged).toBe(false);
+    expect((await request(key, "GET", "/calendar/feed")).body).toEqual({ feed: null });
+
+    const { feed } = (await request(key, "POST", "/calendar/feed")).body;
+    for (const scope of ["read", "write"]) {
+      const revoked = await rest(key, "DELETE", `/keys/${(await create(userId, { scope })).id}`);
+      expect(revoked.body.calendarAddressChanged, scope).toBe(false);
+    }
+    expect((await request(key, "GET", "/calendar/feed")).body.feed).toEqual(feed);
+  });
+
+  test("the owner can keep it with keepCalendar=true; an agent key cannot", async () => {
+    const { userId, key } = await owner();
+    const { feed } = (await request(key, "POST", "/calendar/feed")).body;
+    const lost = await create(userId, { kind: "agent" });
+    const refused = await rest(lost.key, "DELETE", `/keys/${lost.id}?keepCalendar=true`);
+    expect(refused).toMatchObject({ status: 403, body: { code: "forbidden" } });
+    expect((await rest(lost.key, "GET", "/today")).status).toBe(200);
+
+    const revoked = await rest(key, "DELETE", `/keys/${lost.id}?keepCalendar=true`);
+    expect(revoked).toMatchObject({ status: 200, body: { id: lost.id, calendarAddressChanged: false } });
+    expect((await rest(lost.key, "GET", "/today")).status).toBe(401);
+    expect((await request(key, "GET", "/calendar/feed")).body.feed).toEqual(feed);
+  });
+
+  test("a request still running when its key is revoked neither gets the new address nor replaces it", async () => {
+    const { userId, key } = await owner();
+    await request(key, "POST", "/calendar/feed");
+    const lost = await create(userId, { kind: "cli" });
+    await rest(key, "DELETE", `/keys/${lost.id}`);
+    const feed = await newFeed(key);
+    // What the endpoints run once they have checked the key, here after the revocation.
+    const late = { userId, actor: "cli", keyId: lost.id as never } as const;
+    await expect(admin().query(internal.calendarFeeds.get, late)).rejects.toThrow(/key was revoked/);
+    await expect(admin().action(internal.calendarFeeds.create, { ...late, replace: true })).rejects.toThrow(/key was revoked/);
+    expect((await request(key, "GET", "/calendar/feed")).body.feed).toEqual(feed);
+  });
+
+  test("a revocation from the app changes it too", async () => {
+    const { client, userId } = await appClient();
+    const old = await client.action(api.app.createCalendarFeed, {});
+    const lost = await create(userId, {});
+    expect(await client.mutation(api.app.revokeApiKey, { keyId: lost.id as never })).toMatchObject({ calendarAddressChanged: true });
+    expect((await getIcs(old.url)).status).toBe(404);
+    const feed = await newFeed(await createKey(userId, "laptop", "cli"));
+    expect((await getIcs(feed.url)).status).toBe(200);
   });
 });
 

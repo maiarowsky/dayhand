@@ -422,6 +422,8 @@ export default defineSchema({
     events: v.array(webhookEventValidator),
     description: v.optional(v.string()),
     secret: v.string(),
+    // Since 0.15.0: the API key that added it; revoking that key turns the webhook off. Absent on older ones.
+    keyId: v.optional(v.id("apiKeys")),
     createdAt: v.number(),
     // Deliveries in a row that failed on every attempt; the webhook is turned
     // off when it reaches the limit, and a success sets it back to 0.

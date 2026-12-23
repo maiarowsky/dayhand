@@ -51,7 +51,7 @@
     },
     "enabled": {
       "type": "boolean",
-      "description": "false after it was turned off for failing; POST /webhooks/{id}/enable (dayhand webhook enable) turns it on"
+      "description": "false after it was turned off for failing, or because the API key that added it was revoked (since 0.15.0); POST /webhooks/{id}/enable (dayhand webhook enable) turns it on"
     },
     "disabledAt": {
       "type": [
