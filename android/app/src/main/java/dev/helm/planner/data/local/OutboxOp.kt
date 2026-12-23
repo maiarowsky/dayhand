@@ -5,8 +5,9 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * One local change waiting for the server. Rows are sent strictly in [seq] order and deleted
- * only after the server answered, so they survive the app being killed and the phone rebooting.
+ * One local change waiting for the server. Rows are sent in [seq] order and deleted only after
+ * the server answered, so they survive the app being killed and the phone rebooting. A [stuck]
+ * change lets the other tasks' changes go first; no change overtakes an earlier one of its own task.
  *
  * [argsJson] holds the mutation arguments without `taskId`: the task is named by [taskLocalId]
  * and its server id is filled in at send time, because a task created offline has none yet.
@@ -28,7 +29,12 @@ data class OutboxOp(
     val createdAt: Long,
     val attempts: Int = 0,
     val lastError: String? = null,
-)
+) {
+    companion object {
+        /** After so many failed tries a change is stuck: it is still tried, but no longer holds up the other tasks' changes. */
+        const val STUCK_AFTER = 3
+    }
+}
 
 /** Mutations of the app layer (`backend/convex/app.ts`) that the outbox sends. */
 object Mutations {

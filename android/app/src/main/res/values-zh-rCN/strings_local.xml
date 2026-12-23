@@ -63,4 +63,21 @@
     <string name="sample_banner">这些是示例任务，用来展示 Dayhand 的功能。</string>
     <string name="sample_remove">移除示例</string>
     <string name="sample_row">移除示例任务</string>
+
+    <!-- Changes the server keeps failing to take, and a server that knows none of the tasks -->
+    <plurals name="status_stuck">
+        <item quantity="other">还有 %1$d 项更改未能发送。它们保留在这部手机上，Dayhand 会继续尝试。</item>
+    </plurals>
+    <string name="status_unknown_plan">此服务器上没有这部手机上的任何任务。没有移除任何内容；同步在等待你的选择。</string>
+    <string name="connection_unknown_plan">等待你对这部手机上的任务作出选择</string>
+    <string name="unknown_plan_choose">选择</string>
+    <string name="unknown_plan_title">服务器上没有这些任务</string>
+    <string name="unknown_plan_text">服务器上没有这部手机上的任何任务（%1$d 项）。服务器可能是新的、已被清空，或从另一份副本恢复。没有移除任何内容。</string>
+    <string name="unknown_plan_hint">如果任务只在这部手机上，请将它们发送到服务器。如果服务器已有这份计划（例如来自导出），请从手机上移除，否则每项任务都会出现两次。</string>
+    <string name="unknown_plan_send">发送到服务器</string>
+    <string name="unknown_plan_remove">从这部手机移除</string>
+    <string name="unknown_plan_later">稍后决定</string>
+    <string name="unknown_plan_failed">没有成功，也没有移除任何内容。请检查连接后重试。</string>
+    <string name="unknown_plan_remove_title">从这部手机移除这些任务？</string>
+    <string name="unknown_plan_remove_text">服务器上没有它们，所以这部手机上的可能是唯一的副本。如需保留，请先保存备份（设置 → 数据 → 备份）。</string>
 </resources>

@@ -35,12 +35,19 @@ object SnapshotMerger {
         val dirty = DirtyFields.of(pending)
         val byServerId = local.filter { it.serverId != null }.associateBy { it.serverId }
         val byClientId = local.filter { it.clientId != null }.associateBy { it.clientId }
+        val listed = remote.mapTo(HashSet()) { it.id }
         val seen = mutableSetOf<String>()
         val upserts = mutableListOf<Task>()
         for (r in remote) {
-            val row = byServerId[r.id] ?: r.clientId?.let { byClientId[it] }
+            // The last two: a task that went to a new server has its id of the earlier one as its client id. Another phone
+            // sent it to this server, or it is back on the earlier one (or restored from a backup and not sent yet).
+            val row = byServerId[r.id]
+                ?: byClientId[r.clientId]
+                ?: byServerId[r.clientId]?.takeIf { r.clientId !in listed }
+                ?: byClientId[r.id]?.takeIf { it.serverId !in listed }
             if (row != null) seen += row.localId
-            val known = row?.serverUpdatedAt
+            // The version of a copy on an earlier server says nothing about this one.
+            val known = row?.serverUpdatedAt?.takeIf { row.serverId == r.id }
             if (row != null && known != null && r.updatedAt <= known) continue
             val merged = mergeRow(row, r, row?.let { dirty.forTask(it.localId) }.orEmpty())
             if (merged != row) upserts += merged

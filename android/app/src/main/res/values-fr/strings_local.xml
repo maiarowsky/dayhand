@@ -75,4 +75,23 @@
     <string name="sample_banner">Voici des tâches d\'exemple pour montrer ce que Dayhand sait faire.</string>
     <string name="sample_remove">Les supprimer</string>
     <string name="sample_row">Supprimer les tâches d\'exemple</string>
+
+    <!-- Changes the server keeps failing to take, and a server that knows none of the tasks -->
+    <plurals name="status_stuck">
+        <item quantity="one">%1$d modification n\'a pas encore pu être envoyée. Elle reste sur ce téléphone et Dayhand continue d\'essayer.</item>
+        <item quantity="many">%1$d modifications n\'ont pas encore pu être envoyées. Elles restent sur ce téléphone et Dayhand continue d\'essayer.</item>
+        <item quantity="other">%1$d modifications n\'ont pas encore pu être envoyées. Elles restent sur ce téléphone et Dayhand continue d\'essayer.</item>
+    </plurals>
+    <string name="status_unknown_plan">Ce serveur n\'a aucune des tâches de ce téléphone. Rien n\'a été retiré ; la synchronisation attend votre choix.</string>
+    <string name="connection_unknown_plan">en attente de votre choix pour les tâches de ce téléphone</string>
+    <string name="unknown_plan_choose">Choisir</string>
+    <string name="unknown_plan_title">Le serveur ne connaît pas ces tâches</string>
+    <string name="unknown_plan_text">Le serveur n\'a aucune des tâches de ce téléphone (%1$d). Il est peut-être nouveau, vidé ou restauré depuis une autre copie. Rien n\'a été retiré.</string>
+    <string name="unknown_plan_hint">Si les tâches ne sont que sur ce téléphone, envoyez-les au serveur. Si le serveur a déjà ce plan, par exemple depuis un export, retirez-les du téléphone ; sinon, chaque tâche serait en double.</string>
+    <string name="unknown_plan_send">Envoyer au serveur</string>
+    <string name="unknown_plan_remove">Retirer de ce téléphone</string>
+    <string name="unknown_plan_later">Décider plus tard</string>
+    <string name="unknown_plan_failed">Cela n\'a pas fonctionné et rien n\'a été retiré. Vérifiez la connexion et réessayez.</string>
+    <string name="unknown_plan_remove_title">Retirer ces tâches de ce téléphone ?</string>
+    <string name="unknown_plan_remove_text">Le serveur ne les a pas : la seule copie est peut-être sur ce téléphone. Pour la garder, enregistrez d\'abord une sauvegarde (Paramètres → Données → Sauvegarde).</string>
 </resources>

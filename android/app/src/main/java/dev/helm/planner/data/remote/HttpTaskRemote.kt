@@ -116,6 +116,11 @@ class HttpTaskRemote(
         const val UDF_FAILED = 560
         private val json = Json { ignoreUnknownKeys = true }
 
+        /** The codes the backend refuses with (`ErrorCode` in `backend/convex/lib/core.ts`), without `unauthenticated`. */
+        private val REFUSAL_CODES = setOf(
+            "invalid_argument", "not_found", "precondition_failed", "conflict", "agents_paused", "forbidden", "approval_required",
+        )
+
         fun requestBody(path: String, args: JsonObject): String = buildJsonObject {
             put("path", path)
             put("format", "convex_encoded_json")
@@ -123,9 +128,10 @@ class HttpTaskRemote(
         }.toString()
 
         /**
-         * Only a function that ran and refused the change is final. Anything else (no answer,
-         * 5xx, a wrong address answering 404) keeps the change for a later try, so a
-         * misconfigured backend never throws away the user's work.
+         * Only a function that ran and refused the change with a code of its own is final. Anything else
+         * (no answer, 5xx, a wrong address answering 404, an error without a known code from a paused, crashed
+         * or older deployment) keeps the change for a later try, so a server with a problem never throws away
+         * the user's work.
          */
         fun classify(response: HttpResponse): SendResult {
             if (response.status == 401 || response.status == 403) return SendResult.Unauthorized
@@ -142,8 +148,11 @@ class HttpTaskRemote(
                 "error" -> {
                     val message = (body["errorMessage"] as? JsonPrimitive)?.content ?: "error"
                     val code = RemoteJson.errorCode(body["errorData"])
-                    if (code == "unauthenticated") SendResult.Unauthorized
-                    else SendResult.Rejected(message, code)
+                    when {
+                        code == "unauthenticated" -> SendResult.Unauthorized
+                        code != null && code in REFUSAL_CODES -> SendResult.Rejected(message, code)
+                        else -> SendResult.Failed(message)
+                    }
                 }
                 else -> SendResult.Failed("unexpected answer")
             }

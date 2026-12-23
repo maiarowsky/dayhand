@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -75,8 +76,27 @@ interface OutboxDao {
     @Upsert
     suspend fun upsert(op: OutboxOp)
 
-    @Query("SELECT * FROM outbox ORDER BY seq LIMIT 1")
-    suspend fun first(): OutboxOp?
+    /** Unlike [upsert], leaves out a change that is no longer queued. */
+    @Update
+    suspend fun update(op: OutboxOp)
+
+    /**
+     * The change to send next, leaving out [skip]: the oldest one, and stuck ones after all others, the least tried
+     * first. A change waits for every earlier one of its task, or of its kind when it belongs to no task (settings).
+     */
+    @Query(
+        """
+        SELECT * FROM outbox AS op
+        WHERE seq NOT IN (:skip) AND NOT EXISTS (
+            SELECT 1 FROM outbox AS earlier
+            WHERE earlier.taskLocalId IS op.taskLocalId AND earlier.seq < op.seq
+                AND (op.taskLocalId IS NOT NULL OR earlier.mutation = op.mutation)
+        )
+        ORDER BY CASE WHEN attempts < ${OutboxOp.STUCK_AFTER} THEN 0 ELSE attempts END, seq
+        LIMIT 1
+        """,
+    )
+    suspend fun next(skip: Set<Long>): OutboxOp?
 
     @Query("SELECT * FROM outbox ORDER BY seq")
     suspend fun all(): List<OutboxOp>
@@ -87,8 +107,15 @@ interface OutboxDao {
     @Query("SELECT COUNT(*) FROM outbox WHERE taskLocalId = :taskLocalId")
     fun observeCountFor(taskLocalId: String): Flow<Int>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM outbox WHERE attempts >= ${OutboxOp.STUCK_AFTER})")
+    fun observeStuck(): Flow<Boolean>
+
     @Query("SELECT COUNT(*) FROM outbox")
     suspend fun count(): Int
+
+    /** Number of the last change ever queued, also one that was sent since; null before the first. */
+    @Query("SELECT seq FROM sqlite_sequence WHERE name = 'outbox'")
+    suspend fun lastSeq(): Long?
 
     @Query("SELECT COUNT(*) FROM outbox WHERE mutation = :mutation")
     suspend fun countFor(mutation: String): Int
@@ -105,8 +132,8 @@ interface OutboxDao {
     @Query("DELETE FROM outbox")
     suspend fun deleteAll()
 
-    @Query("UPDATE outbox SET attempts = attempts + 1, lastError = :error WHERE seq = :seq")
-    suspend fun recordFailure(seq: Long, error: String)
+    @Query("UPDATE outbox SET attempts = :attempts, lastError = :error WHERE seq = :seq")
+    suspend fun recordFailure(seq: Long, attempts: Int, error: String)
 }
 
 @Dao

@@ -248,4 +248,5 @@ private fun errorText(failed: ConnectPhase.Failed): String = when (failed.error)
     ConnectError.UNREACHABLE -> stringResource(R.string.connect_error_unreachable)
     ConnectError.NOT_HELM -> stringResource(R.string.connect_error_not_helm)
     ConnectError.SERVER_ERROR -> stringResource(R.string.connect_error_server)
+    ConnectError.PLAN_CHANGED -> stringResource(R.string.connect_error_plan_changed)
 }

@@ -23,6 +23,7 @@
     <string name="connect_error_unreachable">Nie mogę połączyć się z serwerem. Sprawdź adres i spróbuj ponownie.</string>
     <string name="connect_error_not_helm">Pod tym adresem nie ma serwera Dayhand.</string>
     <string name="connect_error_server">Serwer ma teraz problem. Spróbuj za chwilę.</string>
+    <string name="connect_error_plan_changed">Plan na tym telefonie zmienił się podczas łączenia, więc nic nie zostało usunięte. Połącz się ponownie z nowym kodem.</string>
 
     <string name="server_connected_to">Połączono z %1$s</string>
     <string name="server_device">Ten telefon: %1$s</string>

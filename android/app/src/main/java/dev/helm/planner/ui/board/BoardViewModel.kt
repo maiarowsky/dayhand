@@ -30,7 +30,7 @@ class BoardViewModel(
             repository.tasks,
             settings.settings,
             minuteTicks(clock),
-            connectionStatus(settings.settings, network.online, liveSync.state),
+            connectionStatus(settings.settings, network.online, liveSync.state, repository.hasStuckChanges, repository.planQuestion),
             repository.pendingChanges,
         ) { tasks, s, now, c, pending ->
             BoardUiState(boardColumns(tasks, now, s.timezone), c, pending, timezone = s.timezone, blocked = AgentWork.blockedTasks(tasks))

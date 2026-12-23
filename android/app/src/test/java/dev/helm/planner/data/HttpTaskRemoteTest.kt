@@ -43,12 +43,16 @@ class HttpTaskRemoteTest {
     }
 
     @Test
-    fun `a function error is final, except a missing sign-in`() {
+    fun `a function error is final only with a code of the backend, and a missing sign-in is not one`() {
         assertEquals(
             SendResult.Rejected("title must not be empty", "invalid_argument"),
             classify(560, """{"status":"error","errorMessage":"title must not be empty","errorData":{"code":"invalid_argument"}}"""),
         )
-        assertEquals(SendResult.Rejected("ArgumentValidationError"), classify(560, """{"status":"error","errorMessage":"ArgumentValidationError"}"""))
+        assertEquals(SendResult.Failed("Server Error"), classify(560, """{"status":"error","errorMessage":"Server Error"}"""))
+        assertEquals(
+            SendResult.Failed("Try again"),
+            classify(560, """{"status":"error","errorMessage":"Try again","errorData":{"code":"deployment_moved"}}"""),
+        )
         assertEquals(SendResult.Unauthorized, classify(560, """{"status":"error","errorMessage":"Sign in required","errorData":{"code":"unauthenticated"}}"""))
     }
 

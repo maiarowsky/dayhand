@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.helm.planner.HelmApplication
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
 
 /** Which pending requests are new since the last look; the ids remembered are only the ones still pending. */
 object ApprovalAlerts {
@@ -38,12 +39,14 @@ class SeenApprovals(context: Context) {
 /**
  * Looks for new approval requests while Dayhand is closed: the server cannot push to the phone (no Firebase in this
  * app), so WorkManager runs this every 15 minutes, its shortest period, when there is a network. A request can
- * therefore wait up to about 15 minutes (longer in Doze) before the phone shows it.
+ * therefore wait up to about 15 minutes (longer in Doze) before the phone shows it. The same check sends changes that
+ * still wait after the server had a problem, however long the outbox's own back-off is by then.
  */
 class ApprovalPollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as HelmApplication).container
         val backend = container.settings.current().backend ?: return Result.success()
+        if (container.repository.pendingChanges.first() > 0) container.outboxScheduler.restart()
         val seen = SeenApprovals(applicationContext)
         when (val load = container.agentControlApi(backend).approvals(ApprovalStatus.PENDING)) {
             is Load.Loaded -> {

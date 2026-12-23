@@ -81,4 +81,24 @@
     <string name="sample_banner">To przykładowe zadania, które pokazują, co potrafi Dayhand.</string>
     <string name="sample_remove">Usuń je</string>
     <string name="sample_row">Usuń przykładowe zadania</string>
+
+    <!-- Changes the server keeps failing to take, and a server that knows none of the tasks -->
+    <plurals name="status_stuck">
+        <item quantity="one">Nie udało się jeszcze wysłać %1$d zmiany. Zostaje na tym telefonie, a Dayhand próbuje dalej.</item>
+        <item quantity="few">Nie udało się jeszcze wysłać %1$d zmian. Zostają na tym telefonie, a Dayhand próbuje dalej.</item>
+        <item quantity="many">Nie udało się jeszcze wysłać %1$d zmian. Zostają na tym telefonie, a Dayhand próbuje dalej.</item>
+        <item quantity="other">Nie udało się jeszcze wysłać %1$d zmiany. Zostają na tym telefonie, a Dayhand próbuje dalej.</item>
+    </plurals>
+    <string name="status_unknown_plan">Ten serwer nie ma żadnego z zadań z tego telefonu. Nic nie zostało usunięte, a synchronizacja czeka na Twoją decyzję.</string>
+    <string name="connection_unknown_plan">czeka na Twoją decyzję o zadaniach z tego telefonu</string>
+    <string name="unknown_plan_choose">Wybierz</string>
+    <string name="unknown_plan_title">Serwer nie zna tych zadań</string>
+    <string name="unknown_plan_text">Serwer nie ma żadnego z zadań z tego telefonu (%1$d). Może jest nowy, opróżniony albo przywrócony z innej kopii. Nic nie zostało usunięte.</string>
+    <string name="unknown_plan_hint">Jeśli te zadania są tylko na telefonie, wyślij je na serwer. Jeśli serwer ma już ten plan, na przykład z eksportu, usuń je z telefonu, bo inaczej każde zadanie będzie podwójne.</string>
+    <string name="unknown_plan_send">Wyślij na serwer</string>
+    <string name="unknown_plan_remove">Usuń z telefonu</string>
+    <string name="unknown_plan_later">Zdecyduję później</string>
+    <string name="unknown_plan_failed">Nie udało się i nic nie zostało usunięte. Sprawdź połączenie i spróbuj jeszcze raz.</string>
+    <string name="unknown_plan_remove_title">Usunąć te zadania z telefonu?</string>
+    <string name="unknown_plan_remove_text">Serwer ich nie ma, więc na tym telefonie może być jedyna kopia. Aby ją zachować, najpierw zapisz kopię zapasową (Ustawienia → Dane → Kopia zapasowa).</string>
 </resources>

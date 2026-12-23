@@ -21,6 +21,7 @@
     <string name="connect_error_unreachable">Server nicht erreichbar. Prüfe die Adresse und versuche es erneut.</string>
     <string name="connect_error_not_helm">Unter dieser Adresse gibt es keinen Dayhand-Server.</string>
     <string name="connect_error_server">Der Server hat gerade ein Problem. Versuche es später erneut.</string>
+    <string name="connect_error_plan_changed">Der Plan auf diesem Smartphone hat sich während des Verbindens geändert, daher wurde nichts entfernt. Verbinde dich erneut mit einem neuen Code.</string>
 
     <string name="server_connected_to">Verbunden mit %1$s</string>
     <string name="server_device">Dieses Smartphone: %1$s</string>

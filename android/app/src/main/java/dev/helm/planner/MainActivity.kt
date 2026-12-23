@@ -42,6 +42,7 @@ import dev.helm.planner.ui.today.TodayActions
 import dev.helm.planner.ui.components.ProjectFolderIcon
 import dev.helm.planner.ui.agents.AgentsRoute
 import dev.helm.planner.ui.connect.ConnectRoute
+import dev.helm.planner.ui.connect.UnknownPlanHost
 import dev.helm.planner.ui.board.BoardActions
 import dev.helm.planner.ui.board.BoardScreen
 import dev.helm.planner.ui.board.BoardViewModel
@@ -96,7 +97,9 @@ class MainActivity : ComponentActivity() {
             }
             HelmTheme(appearance, systemDark) {
                 ProjectHost(container.repository, container.settings) {
-                    HelmRoot(container, versionName, pairingLink, onLinkUsed = { pairingLink = null }, openAgents, onAgentsOpened = { openAgents = false })
+                    UnknownPlanHost(container.repository, onAnswered = container.liveSync::restart) {
+                        HelmRoot(container, versionName, pairingLink, onLinkUsed = { pairingLink = null }, openAgents, onAgentsOpened = { openAgents = false })
+                    }
                 }
             }
         }

@@ -17,7 +17,7 @@ class DevicePairingTest {
         sentCode = Regex("\"code\":\"([^\"]+)\"").find(body)?.groupValues?.get(1)
         reply()
     }
-    private val pairing = DevicePairing(api, isOnline = { online }, save = { url, device -> saved = url to device })
+    private val pairing = DevicePairing(api, isOnline = { online }, save = { url, device -> saved = url to device; true })
 
     @Test
     fun `a good code stores the device with an address the phone can reach`() = runTest {

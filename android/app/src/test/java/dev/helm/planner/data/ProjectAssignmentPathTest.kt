@@ -98,7 +98,7 @@ class ProjectAssignmentPathTest {
                 projects += created
                 SendResult.Applied(buildJsonObject { put("project", created) })
             }
-            else -> SendResult.Rejected("unexpected $mutation")
+            else -> SendResult.Rejected("unexpected $mutation", "invalid_argument")
         }
 
         override suspend fun query(path: String, args: JsonObject): SendResult = SendResult.Applied(when (path) {

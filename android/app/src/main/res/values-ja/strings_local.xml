@@ -63,4 +63,21 @@
     <string name="sample_banner">これは Dayhand でできることを紹介するサンプルのタスクです。</string>
     <string name="sample_remove">削除する</string>
     <string name="sample_row">サンプルのタスクを削除</string>
+
+    <!-- Changes the server keeps failing to take, and a server that knows none of the tasks -->
+    <plurals name="status_stuck">
+        <item quantity="other">%1$d件の変更をまだ送信できていません。この端末に残り、Dayhand は再試行を続けます。</item>
+    </plurals>
+    <string name="status_unknown_plan">このサーバーには、この端末のタスクが1件もありません。何も削除されていません。同期はあなたの選択を待っています。</string>
+    <string name="connection_unknown_plan">この端末のタスクについての選択待ち</string>
+    <string name="unknown_plan_choose">選ぶ</string>
+    <string name="unknown_plan_title">サーバーにこれらのタスクがありません</string>
+    <string name="unknown_plan_text">この端末のタスク（%1$d件）は、サーバーに1件もありません。サーバーが新しいか、空にされたか、別のコピーから復元された可能性があります。何も削除されていません。</string>
+    <string name="unknown_plan_hint">タスクがこの端末にしかない場合は、サーバーに送信してください。エクスポートなどからサーバーにすでにこのプランがある場合は、端末から削除してください。そうしないと、すべてのタスクが二重になります。</string>
+    <string name="unknown_plan_send">サーバーに送信</string>
+    <string name="unknown_plan_remove">この端末から削除</string>
+    <string name="unknown_plan_later">あとで決める</string>
+    <string name="unknown_plan_failed">うまくいきませんでした。何も削除されていません。接続を確認して、もう一度お試しください。</string>
+    <string name="unknown_plan_remove_title">これらのタスクをこの端末から削除しますか？</string>
+    <string name="unknown_plan_remove_text">サーバーにはないため、この端末にあるのが唯一のコピーかもしれません。残しておくには、先にバックアップを保存してください（設定 → データ → バックアップ）。</string>
 </resources>

@@ -6,8 +6,10 @@ import dev.helm.planner.AppContainer
 import dev.helm.planner.auth.ConnectError
 import dev.helm.planner.auth.ConnectOutcome
 import dev.helm.planner.auth.DevicePairing
+import dev.helm.planner.auth.PairingApi
 import dev.helm.planner.auth.PlanReplace
 import dev.helm.planner.auth.PlanSwitch
+import dev.helm.planner.data.PlanMark
 import dev.helm.planner.domain.HelmDates
 import dev.helm.planner.sample.SamplePlan
 import dev.helm.planner.sample.SampleText
@@ -32,25 +34,24 @@ sealed interface ConnectPhase {
  * Pairs the phone and, once the server accepted the code, sends the changes made before
  * (they waited in the outbox); the live feed starts by itself for the new sign-in. Sample tasks
  * stay behind, and the plan of another server ([PlanSwitch]) is removed first, so neither reaches
- * the new server.
+ * the new server. When that plan changed while the code was exchanged, everything stays as it was.
  */
 class ConnectViewModel(
     private val container: AppContainer,
     private val deviceName: String,
     private val clock: () -> Long = System::currentTimeMillis,
+    pairingApi: PairingApi = container.pairingApi,
 ) : ViewModel() {
-    /** Set while pairing after the user agreed to replace the plan on the phone. */
-    private var replacing = false
+    /** The plan of another server as it was when connecting began; null when everything on the phone goes along. */
+    private var replaced: PlanMark? = null
     private var waiting: Pair<String, String>? = null
     private val pairing = DevicePairing(
-        api = container.pairingApi,
+        api = pairingApi,
         isOnline = { container.network.online.first() },
         save = { convexUrl, device ->
             // Before the sign-in is stored, so neither the outbox nor the live feed can see what goes.
             container.repository.projectStore.withOwnerChange {
-                container.repository.removeSample()
-                if (replacing) container.repository.clearAll()
-                container.settings.saveDevice(convexUrl, device)
+                container.repository.clearBeforeSignIn(replaced).also { if (it) container.settings.saveDevice(convexUrl, device) }
             }
         },
     )
@@ -61,10 +62,12 @@ class ConnectViewModel(
         if (phase.value == ConnectPhase.Working) return
         phase.value = ConnectPhase.Working
         viewModelScope.launch {
-            val size = container.repository.planSize()
-            val replace = PlanSwitch.check(container.settings.current().serverUrl, address, size.tasks, size.pending, size.projects)
+            val plan = container.repository.planMark()
+            val planServer = container.settings.current().serverUrl
+            replaced = plan.takeIf { PlanSwitch.otherServer(planServer, address) != null }
+            val replace = PlanSwitch.check(planServer, address, plan.size.tasks, plan.size.pending, plan.size.projects)
             if (replace == null) {
-                pair(address, code, replacePlan = false)
+                pair(address, code)
             } else {
                 waiting = address to code
                 phase.value = ConnectPhase.ConfirmReplace(replace)
@@ -77,7 +80,7 @@ class ConnectViewModel(
         val (address, code) = waiting ?: return
         waiting = null
         phase.value = ConnectPhase.Working
-        viewModelScope.launch { pair(address, code, replacePlan = true) }
+        viewModelScope.launch { pair(address, code) }
     }
 
     fun cancelReplace() {
@@ -85,8 +88,7 @@ class ConnectViewModel(
         phase.value = ConnectPhase.Idle
     }
 
-    private suspend fun pair(address: String, code: String, replacePlan: Boolean) {
-        replacing = replacePlan
+    private suspend fun pair(address: String, code: String) {
         phase.value = when (val outcome = pairing.connect(address, code, deviceName)) {
             ConnectOutcome.Connected -> {
                 container.outboxScheduler.restart()
@@ -94,7 +96,6 @@ class ConnectViewModel(
             }
             is ConnectOutcome.Failed -> ConnectPhase.Failed(outcome.error, outcome.retryAfterSeconds)
         }
-        replacing = false
     }
 
     /**

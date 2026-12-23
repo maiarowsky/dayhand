@@ -123,7 +123,7 @@ class OutboxRestartTest {
         )
         repository.applySnapshot(RemoteEvent.Snapshot(listOf(serverCopy), "Europe/London"))
         repository.archive(task.localId)
-        val refusing = MutationSender { _, _ -> SendResult.Rejected("Task is in the trash") }
+        val refusing = MutationSender { _, _ -> SendResult.Rejected("Task is in the trash", "precondition_failed") }
         OutboxProcessor(RoomOutboxStore(db), refusing).drain()
         assertTrue(db.outbox().all().isEmpty())
 

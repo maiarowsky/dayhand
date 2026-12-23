@@ -88,6 +88,7 @@ class ConnectScreenTest {
             ConnectError.UNREACHABLE to R.string.connect_error_unreachable,
             ConnectError.BAD_CODE to R.string.connect_error_code,
             ConnectError.NOT_HELM to R.string.connect_error_not_helm,
+            ConnectError.PLAN_CHANGED to R.string.connect_error_plan_changed,
         )
         var phase by mutableStateOf<ConnectPhase>(ConnectPhase.Idle)
         compose.setContent { HelmTheme { ConnectScreen(state(phase = phase, code = "x"), Recorder()) } }

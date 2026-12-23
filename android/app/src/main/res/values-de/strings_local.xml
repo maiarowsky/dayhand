@@ -69,4 +69,22 @@
     <string name="sample_banner">Das sind Beispielaufgaben, die zeigen, was Dayhand kann.</string>
     <string name="sample_remove">Entfernen</string>
     <string name="sample_row">Beispielaufgaben entfernen</string>
+
+    <!-- Changes the server keeps failing to take, and a server that knows none of the tasks -->
+    <plurals name="status_stuck">
+        <item quantity="one">%1$d Änderung konnte noch nicht gesendet werden. Sie bleibt auf diesem Smartphone, und Dayhand versucht es weiter.</item>
+        <item quantity="other">%1$d Änderungen konnten noch nicht gesendet werden. Sie bleiben auf diesem Smartphone, und Dayhand versucht es weiter.</item>
+    </plurals>
+    <string name="status_unknown_plan">Dieser Server hat keine der Aufgaben auf diesem Smartphone. Nichts wurde entfernt; die Synchronisierung wartet auf deine Entscheidung.</string>
+    <string name="connection_unknown_plan">wartet auf deine Entscheidung zu den Aufgaben auf diesem Smartphone</string>
+    <string name="unknown_plan_choose">Auswählen</string>
+    <string name="unknown_plan_title">Der Server kennt diese Aufgaben nicht</string>
+    <string name="unknown_plan_text">Der Server hat keine der Aufgaben auf diesem Smartphone (%1$d). Vielleicht ist er neu, geleert oder aus einer anderen Kopie wiederhergestellt. Nichts wurde entfernt.</string>
+    <string name="unknown_plan_hint">Gibt es die Aufgaben nur auf diesem Smartphone, sende sie an den Server. Hat der Server diesen Plan schon, zum Beispiel aus einem Export, entferne sie vom Smartphone; sonst hast du jede Aufgabe doppelt.</string>
+    <string name="unknown_plan_send">An den Server senden</string>
+    <string name="unknown_plan_remove">Von diesem Smartphone entfernen</string>
+    <string name="unknown_plan_later">Später entscheiden</string>
+    <string name="unknown_plan_failed">Das hat nicht geklappt, und nichts wurde entfernt. Prüfe die Verbindung und versuche es noch einmal.</string>
+    <string name="unknown_plan_remove_title">Diese Aufgaben von diesem Smartphone entfernen?</string>
+    <string name="unknown_plan_remove_text">Der Server hat sie nicht, also liegt die einzige Kopie vielleicht auf diesem Smartphone. Um sie zu behalten, speichere zuerst eine Sicherung (Einstellungen → Daten → Sicherung).</string>
 </resources>

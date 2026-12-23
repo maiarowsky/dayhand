@@ -82,14 +82,14 @@ class AgentControlTest {
             queries = { _, _ -> SendResult.Failed("offline") },
             mutations = { path, args ->
                 sent += path to args
-                if (path == AgentControlApi.REJECT) SendResult.Rejected("Task not found") else SendResult.Applied(JsonObject(emptyMap()))
+                if (path == AgentControlApi.REJECT) SendResult.Rejected("Task not found", "not_found") else SendResult.Applied(JsonObject(emptyMap()))
             },
             newClientId = { "c1" },
         )
         assertEquals(Change.Done, api.decide("ap1", "o2", "  next week "))
         assertEquals(Change.Done, api.decide("ap1", "o2", "   "))
         assertEquals(Change.Done, api.merge("t1", "t2"))
-        assertEquals(Change.Refused("Task not found"), api.reject("t1", null))
+        assertEquals(Change.Refused("Task not found", "not_found"), api.reject("t1", null))
         assertEquals(Change.Done, api.pause(true))
         assertEquals(Load.Failed("offline"), api.proposals())
 

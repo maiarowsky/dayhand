@@ -200,9 +200,9 @@ class LocalModeTest {
         val repository = repository()
         repository.add("One", null, null, null)
         repository.add("Two", null, null, null)
-        assertEquals(dev.helm.planner.data.PlanSize(2, 2, 0), repository.planSize())
+        assertEquals(dev.helm.planner.data.PlanSize(2, 2, 0), repository.planMark().size)
         repository.clearAll()
-        assertEquals(dev.helm.planner.data.PlanSize(0, 0, 0), repository.planSize())
+        assertEquals(dev.helm.planner.data.PlanSize(0, 0, 0), repository.planMark().size)
         assertTrue(db.tasks().all().isEmpty())
     }
 }

@@ -31,7 +31,8 @@ data class BackupSettings(val timezone: String, val summaryTime: String, val def
 
 /**
  * One task read from a backup and checked by the backend's rules. [id] is its id in the file; a task without one
- * gets an id made from its content, so restoring the same file twice still adds it once.
+ * gets an id made from its content, so restoring the same file twice still adds it once. [clientId] is the id its
+ * server recognises it by, if the file has one.
  */
 data class BackupTask(
     val id: String,
@@ -48,6 +49,7 @@ data class BackupTask(
     val completedAt: Long? = null,
     val archivedAt: Long? = null,
     val projectId: String? = null,
+    val clientId: String? = null,
 )
 
 data class BackupProject(val id: String, val name: String, val color: String?, val icon: String?, val note: String?, val archived: Boolean)
@@ -214,6 +216,7 @@ object PlanBackup {
             completedAt = o.long("completedAt"),
             archivedAt = o.long("archivedAt"),
             projectId = o.string("projectId"),
+            clientId = o.string("clientId"),
         )
     }
 

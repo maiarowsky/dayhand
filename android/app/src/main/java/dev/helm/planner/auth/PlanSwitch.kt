@@ -15,10 +15,16 @@ data class PlanReplace(val oldServer: String, val newServer: String, val tasks: 
 object PlanSwitch {
     /** What pairing with [address] would remove, or null when it removes nothing and needs no question. */
     fun check(planServer: String?, address: String, tasks: Int, pending: Int, projects: Int = 0): PlanReplace? {
+        val (old, new) = otherServer(planServer, address) ?: return null
+        if (tasks == 0 && pending == 0 && projects == 0) return null
+        return PlanReplace(old, new, tasks, pending, projects)
+    }
+
+    /** The plan's server and the one at [address] when these are two; also for an empty plan, which needs no question. */
+    fun otherServer(planServer: String?, address: String): Pair<String, String>? {
         val old = planServer ?: return null
         val new = PairingInput.normalizeServerUrl(address) ?: return null
-        if (sameServer(old, new) || (tasks == 0 && pending == 0 && projects == 0)) return null
-        return PlanReplace(old, new, tasks, pending, projects)
+        return (old to new).takeUnless { sameServer(old, new) }
     }
 
     /** Two HTTP actions URLs name one server; the host's case does not matter. */

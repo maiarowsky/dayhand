@@ -59,7 +59,8 @@ the row fades) so you see which one you ticked, then the rows under it move up. 
 animations turned off the row stays still, ticked, for a moment instead.
 
 A line at the top says when the phone is offline and how many changes wait, while changes are sent,
-or when the server signed the phone out.
+when some could not be sent yet, when the server signed the phone out, or when it has none of the tasks
+on the phone.
 
 With a server, a thin **plan health** line sits above the lists: what needs a look, the most pressing
 first (agents paused, overdue tasks, claims that ran out, approval requests, blocked tasks, proposals,
@@ -206,11 +207,21 @@ and the server's plan comes down.
 - Release builds of the app connect over **HTTPS only**. A server on your computer needs
   `tailscale serve` in front of it ([Phone and computer](deploy.md#phone-and-computer-tailscale)).
 - A code for **another server** than the one whose plan is on the phone first asks **Replace the plan
-  on this phone?**, with how many tasks and waiting changes would go. **Cancel** keeps everything.
+  on this phone?**, with how many tasks and waiting changes would go. **Cancel** keeps everything. If
+  the plan changes while the app is connecting, it removes nothing and stays with the previous server;
+  connect again with a new code.
 - **Disconnect** (Settings → Server) forgets the sign-in on the phone and keeps the plan. The phone
   cannot sign itself out on the server; the dialog names `dayhand revoke <deviceId>` for that.
 - When the server revokes the phone, Today and Settings say so, and Connect asks for a new code. Tasks
   and waiting changes stay on the phone.
+- When the server is down or answers with an error, changes wait on the phone and go later: with the next
+  change, when the app starts, or within about 15 minutes. A change the server keeps failing to take does
+  not hold up the others.
+- When the server has none of the tasks the phone had from it (it is new, was emptied or was restored from
+  another copy), nothing is removed and the app asks. **Send to the server** adds the tasks there, with
+  their projects. **Remove from this phone** takes the server's plan instead; choose it when the server
+  already has these tasks, for example from an import, or you would have each one twice. **Decide later**
+  changes nothing, and **Choose** in the line on Today opens the question again.
 
 How the app signs in and stays signed in: [Phone pairing](pairing.md).
 
@@ -316,7 +327,8 @@ Drive nor to a new phone. On this phone only, a backup file is the only copy out
 **Settings → Data → Backup** saves the plan as a file in Dayhand's JSON export format (**Save a backup
 file** or **Share a backup**) and restores one (**Restore from a file**). The same file can be imported
 into a server with `dayhand import`. Restoring adds the tasks from the file that the phone does not
-have yet, so the same file restores once.
+have yet, so the same file restores once. A phone that then connects to the server the backup came from
+does not add them there a second time.
 
 ## Privacy
 

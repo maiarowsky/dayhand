@@ -1,5 +1,6 @@
 package dev.helm.planner.ui.today
 
+import dev.helm.planner.data.PlanQuestion
 import dev.helm.planner.data.local.Task
 import dev.helm.planner.domain.AgentWork
 import dev.helm.planner.domain.HelmDates
@@ -9,22 +10,29 @@ import dev.helm.planner.sync.FeedState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
-/** The connection line at the top of Today and in Settings; [LOCAL] is "on this phone only", without a server. */
-enum class ConnectionStatus { SYNCED, CONNECTING, OFFLINE, LOCAL, UNAUTHORIZED, ERROR }
+/**
+ * The connection line at the top of Today and in Settings; [LOCAL] is "on this phone only", without a server. [STUCK] is
+ * connected, with changes the server keeps failing to take; [UNKNOWN_PLAN] is connected to a server that knows none of
+ * the tasks on the phone, which waits for the owner's choice.
+ */
+enum class ConnectionStatus { SYNCED, STUCK, CONNECTING, OFFLINE, LOCAL, UNAUTHORIZED, UNKNOWN_PLAN, ERROR }
 
 /** What the user should know about the server connection, most important first. */
 fun connectionStatus(
     settings: Flow<AppSettings>,
     online: Flow<Boolean>,
     feed: Flow<FeedState>,
-): Flow<ConnectionStatus> = combine(settings, online, feed) { s, isOnline, state ->
+    hasStuckChanges: Flow<Boolean>,
+    planQuestion: Flow<PlanQuestion?>,
+): Flow<ConnectionStatus> = combine(settings, online, feed, hasStuckChanges, planQuestion) { s, isOnline, state, stuck, question ->
     when {
         // A phone the server signed out says so until it is paired again.
         s.backend == null -> if (s.pairingLost) ConnectionStatus.UNAUTHORIZED else ConnectionStatus.LOCAL
         !isOnline -> ConnectionStatus.OFFLINE
         state == FeedState.UNAUTHORIZED -> ConnectionStatus.UNAUTHORIZED
         state == FeedState.ERROR -> ConnectionStatus.ERROR
-        state == FeedState.SYNCED -> ConnectionStatus.SYNCED
+        question != null -> ConnectionStatus.UNKNOWN_PLAN
+        state == FeedState.SYNCED -> if (stuck) ConnectionStatus.STUCK else ConnectionStatus.SYNCED
         else -> ConnectionStatus.CONNECTING
     }
 }

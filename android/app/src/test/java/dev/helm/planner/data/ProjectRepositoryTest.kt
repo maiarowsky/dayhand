@@ -10,6 +10,7 @@ import dev.helm.planner.data.local.*
 import dev.helm.planner.data.remote.MutationSender
 import dev.helm.planner.data.remote.QueryRunner
 import dev.helm.planner.data.remote.RemoteEvent
+import dev.helm.planner.data.remote.RemoteJson
 import dev.helm.planner.data.remote.RemoteTask
 import dev.helm.planner.data.remote.SendResult
 import dev.helm.planner.data.remote.TaskRemote
@@ -149,7 +150,7 @@ class ProjectRepositoryTest {
         val child = db.tasks().all().single { it.localId != parent.localId }
         repository.rename(child.localId, "Keep my edit")
         val sender = MutationSender { _, args ->
-            if ("repeatedFrom" in args) SendResult.Rejected("An older backend does not accept proof")
+            if ("repeatedFrom" in args) SendResult.Failed("An older backend does not accept proof")
             else SendResult.Applied(buildJsonObject { put("id", "parent") })
         }
         assertEquals(DrainResult.RETRY_LATER, OutboxProcessor(RoomOutboxStore(db), sender).drain())
@@ -158,10 +159,15 @@ class ProjectRepositoryTest {
         assertEquals(listOf(Mutations.ADD, Mutations.UPDATE), db.outbox().all().map { it.mutation })
     }
 
-    private fun projectsQuery(vararg archived: Pair<String, Boolean>) = QueryRunner { _, _ ->
-        SendResult.Applied(JsonArray(archived.map { (id, isArchived) -> buildJsonObject {
-            put("id", id); put("name", id); put("position", 0.0); if (isArchived) put("archivedAt", 1)
-        } }))
+    /** A server with these projects, and with every task it is asked about. */
+    private fun projectsQuery(vararg archived: Pair<String, Boolean>) = QueryRunner { path, args ->
+        SendResult.Applied(if (path == RemoteJson.QUERY_TASK) {
+            buildJsonObject { put("task", buildJsonObject { put("id", args.getValue("taskId")) }) }
+        } else {
+            JsonArray(archived.map { (id, isArchived) -> buildJsonObject {
+                put("id", id); put("name", id); put("position", 0.0); if (isArchived) put("archivedAt", 1)
+            } })
+        })
     }
 
     private fun appliedWithServerIds(sent: MutableList<JsonObject>, refuse: (JsonObject) -> SendResult?) = MutationSender { _, args ->
@@ -191,6 +197,25 @@ class ProjectRepositoryTest {
         assertNotNull(db.tasks().byLocalId(child.localId)?.serverId)
     }
 
+    @Test fun aRefusedProofBringsNoOccurrenceBackOnceThePhoneWasEmptied() = runBlocking {
+        val p = project()
+        db.projects().upsert(listOf(p))
+        val parent = repository.add("Repeat", "2026-10-23", null, null, p.localId)
+        repository.setRepeat(parent.localId, RepeatRule(RepeatEvery.DAY))
+        repository.complete(parent.localId)
+        val sent = mutableListOf<JsonObject>()
+        val sender = MutationSender { _, args ->
+            sent += args
+            if ("repeatedFrom" in args) {
+                repository.clearAll() // The phone goes to another server while this one answers.
+                SendResult.Rejected("Parent completion moved elsewhere", "invalid_argument")
+            } else SendResult.Applied(buildJsonObject { put("id", "parent") })
+        }
+        OutboxProcessor(RoomOutboxStore(db), sender, queries = projectsQuery(p.localId to false)).drain()
+        assertTrue("nothing is sent after the refusal", "repeatedFrom" in sent.last())
+        assertTrue(db.outbox().all().isEmpty())
+    }
+
     @Test fun occurrenceOfARefusedParentIsSentAsAnOrdinaryTask() = runBlocking {
         val p = project()
         db.projects().upsert(listOf(p))
@@ -200,11 +225,11 @@ class ProjectRepositoryTest {
         val child = db.tasks().all().single { it.localId != parent.localId }
         val sent = mutableListOf<JsonObject>()
         val sender = appliedWithServerIds(sent) { args ->
-            if (args["clientId"] == JsonPrimitive(parent.localId)) SendResult.Rejected("Title refused") else null
+            if (args["clientId"] == JsonPrimitive(parent.localId)) SendResult.Rejected("Title refused", "invalid_argument") else null
         }
-        assertEquals(DrainResult.DONE, OutboxProcessor(RoomOutboxStore(db), sender, queries = projectsQuery(p.localId to false)).drain())
-        assertTrue(db.outbox().all().isEmpty())
-        assertNull(db.tasks().byLocalId(parent.localId))
+        assertEquals(DrainResult.ONLY_STUCK, OutboxProcessor(RoomOutboxStore(db), sender, queries = projectsQuery(p.localId to false)).drain())
+        assertEquals("the refused parent waits with its changes", setOf(parent.localId), db.outbox().all().map { it.taskLocalId }.toSet())
+        assertNotNull(db.tasks().byLocalId(parent.localId))
         assertFalse("repeatedFrom" in sent.last())
         assertEquals("server-${child.localId}", db.tasks().byLocalId(child.localId)?.serverId)
     }
@@ -248,13 +273,13 @@ class ProjectRepositoryTest {
 
     @Test fun projectOnlyPlanRequiresOwnerReplacementAndClearAllRemovesItsNotes() = runBlocking {
         db.projects().upsert(listOf(project().copy(note = "Private old owner")))
-        val size = repository.planSize()
+        val size = repository.planMark().size
         assertEquals(PlanSize(0, 0, 1), size)
         val replacement = PlanSwitch.check("https://old.convex.site", "https://new.convex.site", size.tasks, size.pending, size.projects)
         assertNotNull(replacement)
         assertEquals(1, replacement?.projects)
         repository.clearAll()
-        assertEquals(PlanSize(0, 0, 0), repository.planSize())
+        assertEquals(PlanSize(0, 0, 0), repository.planMark().size)
         assertTrue(repository.backupSnapshot().projects.isEmpty())
     }
 

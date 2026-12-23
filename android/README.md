@@ -71,9 +71,11 @@ or when the labels would touch. Back closes the options, then ends picking. A pr
 picks the same way.
 
 With nothing to do, one sentence and an **Add task** button. A line at the top says when the
-phone is offline (and how many changes wait), while changes are being sent, or when the server
-signed the phone out; on this phone only there is no such line. While the sample plan is on the
-phone, a line says so with **Remove them**, which removes every sample task.
+phone is offline (and how many changes wait), while changes are being sent, when some could not
+be sent yet, when the server signed the phone out, or when it has none of the tasks on the phone
+(**Choose** opens the question, see [How offline works](#how-offline-works)); on this phone only there
+is no such line. While the sample plan is on the phone, a line says so with **Remove them**, which
+removes every sample task.
 
 With a server (backend 0.11.0 or later), a thin **plan health** line sits under those lines,
 with what needs a look, the most pressing first, and only what is there: agents paused,
@@ -283,7 +285,8 @@ in its preview and on the other screens. Top to bottom:
 4. **Connection**: **Server**. On this phone only: that it is so (and, after a Disconnect, the
    server its changes wait for), **Connect to my server**, and how a server of your own is set
    up; the time zone is the phone's. Connected: the status (connected, connecting, no network,
-   signed out, cannot reach the server) and the number of changes waiting, the server and this
+   signed out, waiting for your choice about the tasks on this phone, cannot reach the server)
+   and the number of changes waiting, the server and this
    phone's name with **Disconnect** (after a confirmation that names the `dayhand revoke <deviceId>`
    command); the time zone is the server's, with **Use this phone's time zone** when the two
    differ. **Agent connections** (with a server): the agents connected with
@@ -385,9 +388,18 @@ Convex subscription (app:listAll, app:listTrash, app:listProjects, app:getSettin
   time and a `clientId`. The backend applies an operation with a known `clientId` only once, so
   a change resent after a lost answer is not applied twice. A new task's `clientId` is its local
   id, which is also how the server copy is matched to the local row.
-- **WorkManager** sends the outbox strictly in order and stops at the first failure, so nothing
-  overtakes an earlier change. The request survives the app being killed and the phone
-  restarting. After a force stop, Android runs it again once the app is opened.
+- **WorkManager** sends the outbox in order and stops at a failure, so a hiccup reorders nothing.
+  The request survives the app being killed and the phone restarting. After a force stop, Android
+  runs it again once the app is opened.
+- **A change that does not get through stays in the outbox.** It is dropped only when the backend
+  refuses it with one of its own error codes (`HttpTaskRemote.classify`); no answer, a 5xx, a refused
+  sign-in and a function error without such a code (a crashed or paused deployment) all keep it.
+  After three failed tries it is stuck: the changes of other tasks go first, and each run tries the
+  stuck ones once at the end, until three of them fail. Later changes of the same task wait behind
+  it. Stuck changes go again with the next change, when the app starts and with the 15-minute check
+  for approval requests; the line at the top of Today says how many changes wait. Two refused changes are
+  kept in the same way: a new task, which is nowhere but on the phone, and a change to a task this
+  server does not have, until a snapshot shows that the task was purged.
 - **Projects**: Room schema 6 and AutoMigration(5,6) preserve existing tasks and the task outbox,
   adding the project cache and a server-confirmed `projectId` on tasks. Project management is
   online-only; there are no project commands or local project references in the outbox, and no
@@ -415,6 +427,25 @@ Convex subscription (app:listAll, app:listTrash, app:listProjects, app:getSettin
   trashed in between) is read once more with `app:getTask` and goes only when the server does not
   know it (no such task, or an id of another server) or it is a proposal out of the trash, which
   `app:listAll` leaves out; with no answer it stays until a later snapshot.
+- **A server that knows none of the tasks** the phone has from a server (a new or emptied one behind the
+  same address, or one restored from something else) removes nothing: the app asks
+  (`ui/connect/UnknownPlan.kt`), and until the answer it takes nothing from that server. **Send to the
+  server** adds the tasks there with their projects. Each keeps its client id, or takes its old server
+  id as one, so another phone with the same plan finds it there instead of adding it again; numbers,
+  history, proof, claims and dependencies stay behind, and a done task counts as done on the day it is
+  sent. **Remove from this phone** asks once more, then the server's plan comes down. One task the
+  phone had from this server is enough for it to be the same plan (`sync/MissingTasks.kt`); one listed only
+  in the trash counts once `app:getTask` confirms it, as that list may be older than the active one. The
+  active list may be the older one too, so before a task goes, `app:getTask` has to confirm a listed
+  active task; otherwise the app asks the server about every task. On the same plan, a
+  task it does not have goes without a question, with the changes waiting for it. Usually it was
+  purged. Known limit: when a server is deliberately put back to an older copy of its data, the tasks
+  newer than that copy go the same way. Before doing that, save a backup in the app and keep the phone
+  off the network until the newer data are back on the server. If they will not be, let the phone sync
+  and then restore the backup: it adds the tasks the phone no longer has ([Backups](#backups)). A task
+  the phone only sent and never saw in a snapshot went to another server that answered meanwhile, and
+  is sent again. Tasks never sent and tasks in the trash raise no question, and a server that does not
+  say whether it has a task is asked again later.
 - **History** (`app:getTask`) is read over HTTP when a task's details open and whenever a newer
   server copy of it arrives, and cached in Room (`task_events`), so it shows offline too.
   Changes still in the outbox are counted under it; they join the history once sent.
@@ -443,16 +474,20 @@ waits (WorkManager finds no server and stops). Nothing leaves the phone.
   and are removed before the sign-in is stored. Settings changes made on the phone reach the
   server; its time zone then applies, and Settings offers the phone's when they differ.
 - **Disconnect** keeps the plan and its waiting changes: they belong to that server and go there
-  when the phone connects to it again (no question asked).
+  when the phone connects to it again (no question asked while the server still has that plan).
 - **Another server**: a code for another address than the server last paired with (`serverUrl`,
   kept after Disconnect) is not used before the user agrees to **Replace the plan on this
   phone?**, which says how many tasks and projects (including notes) go from the phone and how
   many changes would never be sent, and how to keep them (a backup, or connecting to the old
   server). A plan containing only projects also requires this confirmation. **Replace and connect**
   empties the phone (tasks, projects, history, outbox) before the new sign-in is stored, so nothing of the
-  old plan reaches the new server; **Cancel** leaves everything as it was. A phone that never had
-  a server needs no question. (One deployment has one owner, so another account is another
-  address; `auth/PlanSwitch.kt`.)
+  old plan reaches the new server; **Cancel** leaves everything as it was. Once the new server took the
+  code, the plan is read again in the transaction that empties the phone. When a task or project came or
+  went, or the phone queued or sent a change in the meantime, nothing is removed or stored, the phone stays
+  with the old server and the form asks for a new code. This also covers an empty plan, which raises no
+  question. Edits that are only on the old server (made elsewhere, or to a project) do not count: they stay
+  there. A phone that never had a server needs no question. (One deployment has one owner, so another
+  account is another address; `auth/PlanSwitch.kt`.)
 
 ## Backups
 
@@ -478,10 +513,14 @@ fields (including the plan, dependencies and blocked reason) are not included. S
 not in it. A server reads it (`dayhand import`, `POST /api/v1/import`, format `dayhand-json`), and
 so does **Restore from a file**: every task the backend's rules accept
 is added as a new task and queued like one added on the phone (a done task without its rule, so
-a server does not repeat it again; archived tasks archived); one whose id is already on the
-phone is skipped, so the same file restores once; tasks in the trash and tasks that fail a check
-are counted, not restored. On this phone only the backup's summary time and default reminders
+a server does not repeat it again; archived tasks archived); one whose id or client id is already
+on the phone is skipped, so the same file restores once; tasks in the trash and tasks that fail a
+check are counted, not restored. On this phone only the backup's summary time and default reminders
 are restored too; with a server its settings stay. At most 2000 tasks, as the server's import.
+
+A restored task keeps its client id. Before the outbox adds one, it looks for the task's id in the file
+on the server (`OutboxProcessor.FORMER_ID`), so a phone that connects to the server the backup came from
+keeps one copy of each task: the server's, with the changes made on the phone since the restore.
 
 ## Store installs widget
 
@@ -595,6 +634,7 @@ over the installed app: keep a copy of the keystore and its password somewhere s
                                             # HTTP, export, pairing input, /auth/pair and /auth/token, token refresh,
                                             # agent connections (answers, code input, approval flow), calendar address,
                                             # backup file (write, read, the server's export), sample plan, another server,
+                                            # changes a server cannot take, a server without the plan, a restored plan that meets its server,
                                             # agents (answers, requests, proposals, the switch, tool policies and their refusals,
                                             # the health card, new requests)
                                             # the installs widget's file (totals, day values, missing totals, broken files), its table's row and last-day sums, address check, and that a full widget shows every line,
