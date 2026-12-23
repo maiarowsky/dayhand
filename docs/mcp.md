@@ -185,7 +185,7 @@ catalog again for changes to names, colors and notes. The REST routes have no pr
   `projectId` references an id in that catalog. The export version stays 1; older importers
   ignore project fields. [JSON import](api.md#import) describes restoration into another account.
 - Since backend 0.15.0 the history in the JSON has the addresses of webhooks only for the owner; an
-  `agent` key gets those entries without `url`.
+  `agent` key or an agent connection gets those entries without `url`.
 
 For iCalendar (`ics`), see [calendar.md](calendar.md).
 
@@ -570,7 +570,7 @@ webhooks and the calendar feed (before 1.0.0, a breaking change bumps the minor 
 
 | Version | Changes |
 |---|---|
-| 0.15.0 | Only the owner (the app, a `cli` key) manages webhooks and the calendar feed; an `agent` key gets `403`. Revoking an API key turns off the webhooks it added and, for a full key, replaces the calendar address ([api.md](api.md#api-keys)). A policy's approval request starts with every field the call will change, says how many characters of a long value were cut, and lets the call through only until `expiresAt` ([Upgrading to 0.15.0](deploy.md#upgrading-to-0150)). |
+| 0.15.0 | Only the owner (the app, a `cli` key) manages webhooks and the calendar feed; an `agent` key gets `403`, and agents' JSON exports leave out webhook addresses ([export formats](#export-formats)). Revoking an API key turns off the webhooks it added and, for a full key, replaces the calendar address ([api.md](api.md#api-keys)). A policy's approval request starts with every field the call will change, says how many characters of a long value were cut, and lets the call through only until `expiresAt` ([Upgrading to 0.15.0](deploy.md#upgrading-to-0150)). |
 | 0.14.1 | App-only `completedOn` in `app:complete`: an offline completion repeats from that day ([api.md](api.md#projects)); no change to `complete_task` or the REST routes. Deploy before Dayhand for macOS 0.4.0. |
 | 0.14.0 | Labels removed: tasks, history and exports have no `labels`, `list_all` neither filters nor searches by them, `add_project` returns `{ project }`. `labels` in `add_task` and `update_task`, and `fromLabel` and `removeLabel`, from older clients are accepted and ignored; a `labels` filter in `list_all` is refused with `invalid_argument`. Stored labels are removed by a migration ([Upgrading to 0.14.0](deploy.md#upgrading-to-0140)). |
 | 0.13.2 | App-only restoration of a confirmed local repeat into its parent's project, including an archived project; no change to `add_task` or REST task creation. Deploy before Android 0.12.0. |
