@@ -104,7 +104,8 @@ their API key; every change you make is recorded in the task's history as
 - The owner can set a policy per key and tool. \`forbidden\`: that tool is
   denied to you. \`approval_required\`: the error carries \`approvalId\`;
   wait until \`get_approval\` shows it decided, then repeat exactly the same
-  call with \`approvalId\`. One approval lets one call through.
+  call with \`approvalId\`. One approval lets one call through, before the
+  request's \`expiresAt\`; after that call again for a new one.
 
 ## Proposing work
 

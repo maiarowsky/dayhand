@@ -3,11 +3,11 @@
 // to; the owner decides on the phone before the request expires. Dayhand keeps
 // the request and the decision; acting on the decision is up to the agent,
 // except for the requests a tool policy "ask" makes (source "policy", lib/agentControls.ts):
-// an "allow" there lets exactly one matching call through.
+// an "allow" there lets exactly one matching call through, until the request expires.
 import type { ObjectType } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import type { args } from "./args";
+import { RETIRED_FIELDS, type args } from "./args";
 import { checkClientId, fail, loadTask, ownerOnly, recordEvent, type Identity } from "./core";
 import { sha256Hex } from "./secrets";
 import type { ApprovalOption, ApprovalOptionInput } from "./validators";
@@ -243,11 +243,90 @@ export async function policyHash(identity: Identity, tool: string, input: Record
   return sha256Hex(JSON.stringify([holder, tool, callArguments(input)]));
 }
 
+/** The fields a tool changes by itself, whatever its call names (lib/taskOps.ts, lib/agentWork.ts). */
+function ownChanges(tool: string, input: Record<string, unknown>): string[] {
+  switch (tool === "set_status" && input.status === "done" ? "complete_task" : tool) {
+    case "complete_task":
+      return ["status", "completedAt", "isNow", "claimedBy", "claimExpiresAt"];
+    case "set_status":
+      return input.status === "todo" ? ["status", "completedAt", "isNow"] : ["status", "completedAt"];
+    case "set_now":
+      return input.taskId === null ? ["isNow"] : ["isNow", "status", "completedAt"];
+    case "archive_task":
+      return ["archivedAt", "isNow"];
+    case "delete_task":
+      return ["deletedAt", "isNow"];
+    case "restore_task":
+      return ["archivedAt", "deletedAt"];
+    case "claim_task":
+    case "release_task":
+      return ["claimedBy", "claimExpiresAt"];
+    case "renew_claim":
+      return ["claimExpiresAt"];
+    default:
+      return input.dueDate === null ? ["dueDate", "dueTime"] : [];
+  }
+}
+
+/** Every field a call will change: the tool's own and the ones the call names, without what it only points at. */
+function changedFields(tool: string, input: Record<string, unknown>): string[] {
+  const target = tool === "update_project" ? "projectId" : "taskId";
+  const named = Object.keys(input)
+    .filter((name) => name !== target && !RETIRED_FIELDS.has(name))
+    .map((name) => (name === "minutes" ? "claimExpiresAt" : tool === "release_task" && name === "note" ? "resumeNote" : name));
+  return [...new Set([...ownChanges(tool, input), ...named])];
+}
+
+/** A value as JSON in at most `room` characters; a shortened one says how many characters were cut. */
+function shorten(value: unknown, room: number): string {
+  const json = JSON.stringify(value);
+  if (json.length <= room) return json;
+  // A text is cut before it is quoted, so its quotes close and the count is of its own characters.
+  const quoted = typeof value === "string";
+  const text = quoted ? value : json;
+  let total = 0;
+  for (const _ of text) total++;
+  const notice = (cut: number) => ` [${cut} characters cut]`;
+  let left = room - notice(total).length - (quoted ? 2 : 0);
+  let shown = "";
+  let kept = 0;
+  for (const char of text) {
+    left -= quoted ? JSON.stringify(char).length - 2 : char.length;
+    if (left < 0) break;
+    shown += char;
+    kept++;
+  }
+  return (quoted ? JSON.stringify(shown) : shown) + notice(total - kept);
+}
+
+/** The call as `name: value` lines in at most `room` characters: short values whole, long ones share what is left. */
+function argumentLines(input: Record<string, unknown>, room: number): string {
+  const names = Object.keys(input);
+  const lines = new Map<string, string>();
+  let left = room;
+  const shortestFirst = names.map((name) => ({ name, size: JSON.stringify(input[name]).length })).sort((a, b) => a.size - b.size);
+  shortestFirst.forEach(({ name }, i) => {
+    const share = Math.floor(left / (names.length - i));
+    const line = `${name}: ${shorten(input[name], share - name.length - 3)}`; // the colon, the space and the line break
+    lines.set(name, line);
+    left -= line.length + 1;
+  });
+  return names.map((name) => lines.get(name)).join("\n");
+}
+
+/** What the owner reads before deciding: first every field that will change, then the values. */
+function policyDetail(tool: string, input: Record<string, unknown>): string {
+  const start = `Fields that will change: ${changedFields(tool, input).join(", ") || "none"}\n\n`;
+  const end = `\n\nYour policy asks before this key calls ${tool}.`;
+  return start + argumentLines(input, LIMITS.detail - start.length - end.length) + end;
+}
+
 const ALLOW = "allow";
 
 /**
- * The request a refused call points to: a waiting one for the same call is
- * reused, so an agent that repeats the call does not flood the phone.
+ * The request a refused call points to: one for the same call that is still
+ * open (waiting, or allowed and not used yet) is reused until it expires, so
+ * an agent that repeats the call does not flood the phone.
  */
 export async function requestForPolicy(ctx: MutationCtx, identity: Identity, tool: string, input: Record<string, unknown>, reversible: boolean) {
   const argsHash = await policyHash(identity, tool, input);
@@ -256,9 +335,9 @@ export async function requestForPolicy(ctx: MutationCtx, identity: Identity, too
     .query("approvals")
     .withIndex("by_user_hash", (q) => q.eq("userId", identity.userId).eq("argsHash", argsHash))
     .collect();
-  const waiting = same.find((a) => statusOf(a, now) === "pending" || (a.optionId === ALLOW && a.usedAt === undefined));
-  if (waiting) return approvalView(ctx, waiting, now);
-  const shown = JSON.stringify(callArguments(input));
+  const open = same.find((a) => now < a.expiresAt && (a.decidedAt === undefined || (a.optionId === ALLOW && a.usedAt === undefined)));
+  if (open) return approvalView(ctx, open, now);
+  const call = callArguments(input);
   const taskRef = typeof input.taskId === "string" ? input.taskId : null;
   let task: Doc<"tasks"> | null = null;
   if (taskRef !== null) {
@@ -273,7 +352,7 @@ export async function requestForPolicy(ctx: MutationCtx, identity: Identity, too
     userId: identity.userId,
     taskId: task?._id,
     title: `${name} wants to call ${tool}`.slice(0, LIMITS.action),
-    detail: `Your policy asks before this key calls ${tool}. Arguments: ${shown}`.slice(0, LIMITS.detail),
+    detail: policyDetail(tool, call),
     options: [
       { id: ALLOW, label: "Allow once", consequence: `The agent repeats the call and ${tool} runs once, with exactly these arguments.` },
       { id: "deny", label: "Deny", consequence: "The call stays refused; the agent is told you said no." },
@@ -284,7 +363,7 @@ export async function requestForPolicy(ctx: MutationCtx, identity: Identity, too
     source: "policy",
     tool,
     argsHash,
-    arguments: shown.slice(0, LIMITS.arguments),
+    arguments: shorten(call, LIMITS.arguments),
     createdAt: now,
   });
   const approval = (await ctx.db.get(id))!;
@@ -294,7 +373,8 @@ export async function requestForPolicy(ctx: MutationCtx, identity: Identity, too
 
 /**
  * Lets a call through on its policy approval, or refuses it. The approval is
- * used in the same transaction as the change, so one "allow" is one change.
+ * used in the same transaction as the change, so one "allow" is one change,
+ * and only until the request expires: the owner agreed to it now, not for later.
  */
 export async function usePolicyApproval(ctx: MutationCtx, identity: Identity, tool: string, input: Record<string, unknown>, approvalId: string) {
   const approval = await loadApproval(ctx, identity.userId, approvalId);
@@ -302,10 +382,12 @@ export async function usePolicyApproval(ctx: MutationCtx, identity: Identity, to
   if (approval.source !== "policy" || approval.argsHash !== argsHash) {
     fail("approval_required", `Approval request ${approvalId} is for another call; repeat exactly the call it was made for`);
   }
-  const status = statusOf(approval, Date.now());
+  const now = Date.now();
+  const status = statusOf(approval, now);
   if (status === "pending") fail("approval_required", "The owner has not decided yet; check with get_approval and try again later", { approvalId: approval._id });
   if (status === "expired") fail("approval_required", "The approval request expired; call again for a new one");
   if (approval.optionId !== ALLOW) fail("forbidden", `The owner denied this call${approval.note ? `: ${approval.note}` : ""}`);
   if (approval.usedAt !== undefined) fail("approval_required", "This approval was already used; call again for a new one");
-  await ctx.db.patch(approval._id, { usedAt: Date.now() });
+  if (now >= approval.expiresAt) fail("approval_required", "This approval expired before it was used; call again for a new one");
+  await ctx.db.patch(approval._id, { usedAt: now });
 }

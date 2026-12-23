@@ -763,7 +763,7 @@ export const SCHEMA_DEFS: Record<string, Record<string, unknown>> = {
           "string",
           "null"
         ],
-        "description": "Why, and what the owner needs to decide"
+        "description": "Why, and what the owner needs to decide; policy: starts with every field that will change"
       },
       "options": {
         "type": "array",
@@ -807,7 +807,7 @@ export const SCHEMA_DEFS: Record<string, Record<string, unknown>> = {
       },
       "expiresAt": {
         "type": "number",
-        "description": "Until when the owner can decide, Unix time in milliseconds"
+        "description": "Until when the owner can decide and, for a policy request, the allowed call can run, Unix time in milliseconds"
       },
       "createdAt": {
         "type": "number",
@@ -852,7 +852,7 @@ export const SCHEMA_DEFS: Record<string, Record<string, unknown>> = {
           "string",
           "null"
         ],
-        "description": "policy: the call's arguments as JSON (shortened)"
+        "description": "policy: the call's arguments as JSON; a shortened text ends with how many characters were cut"
       },
       "used": {
         "type": "boolean",
