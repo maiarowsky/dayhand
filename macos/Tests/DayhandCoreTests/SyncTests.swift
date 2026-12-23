@@ -3,14 +3,35 @@ import Testing
 @testable import DayhandCore
 
 struct ConvexRemoteTests {
-    @Test func onlyAFunctionThatRanAndRefusedIsFinal() {
+    @Test func onlyARefusalWithACodeOfTheBackendIsFinal() throws {
         #expect(ConvexRemote.classify(HTTPReply(status: 200, json: ["status": "success", "value": ["id": "s1"]])) == .applied(["id": "s1"]))
-        #expect(ConvexRemote.classify(HTTPReply(status: 560, json: ["status": "error", "errorMessage": "Task not found"])) == .rejected("Task not found"))
-        #expect(ConvexRemote.classify(HTTPReply(status: 560, json: ["status": "error", "errorMessage": "x", "errorData": ["code": "unauthenticated"]])) == .unauthorized)
         #expect(ConvexRemote.classify(HTTPReply(status: 401, body: Data())) == .unauthorized)
-        #expect(ConvexRemote.classify(HTTPReply(status: 502, body: Data())) == .failed("HTTP 502"))
-        #expect(ConvexRemote.classify(HTTPReply(status: 404, body: Data("<html>".utf8))) == .failed("HTTP 404"))
-        #expect(ConvexRemote.classify(HTTPReply(status: 200, body: Data("not json".utf8))) == .failed("unreadable answer"))
+        #expect(ConvexRemote.classify(HTTPReply(status: 502, body: Data())) == .undecided("HTTP 502"))
+        #expect(ConvexRemote.classify(HTTPReply(status: 404, body: Data("<html>".utf8))) == .undecided("HTTP 404"))
+        #expect(ConvexRemote.classify(HTTPReply(status: 200, body: Data("not json".utf8))) == .undecided("unreadable answer"))
+        // What a live server answers while it is paused, and to an argument it does not know.
+        let paused = "[Request ID: 2987a72aead74cd6] Server Error\nCannot run functions while this deployment is paused. Resume the deployment in the dashboard settings to allow functions to run.\n"
+        let unknown = "[Request ID: 3fc0d48977fe961d] Server Error\nArgumentValidationError: Object contains extra field `color` that is not in the validator.\n"
+        for message in [paused, unknown] {
+            #expect(ConvexRemote.classify(HTTPReply(status: 200, json: ["status": "error", "errorMessage": .string(message)])) == .undecided(message))
+        }
+
+        func answer(_ code: String) -> SendResult {
+            ConvexRemote.classify(HTTPReply(status: 200, json: ["status": "error", "errorMessage": "x", "errorData": ["code": .string(code), "message": "No"]]))
+        }
+        let codes = try Self.backendCodes()
+        #expect(codes.count >= 8)
+        for code in codes { #expect(answer(code) == (code == "unauthenticated" ? .unauthorized : .rejected("No")), "\(code)") }
+        #expect(answer("a_code_of_a_later_server") == .undecided("No"))
+    }
+
+    /// `ErrorCode` as the backend declares it.
+    private static func backendCodes() throws -> [String] {
+        var repository = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { repository.deleteLastPathComponent() }
+        let core = try String(contentsOf: repository.appendingPathComponent("backend/convex/lib/core.ts"), encoding: .utf8)
+        let declaration = try #require(core.components(separatedBy: "export type ErrorCode =").last?.components(separatedBy: ";").first)
+        return declaration.components(separatedBy: "\"").enumerated().filter { $0.offset % 2 == 1 }.map(\.element)
     }
 
     @Test func aConvexErrorRefusalComesBackInTheServersWordsWithoutTheStackTrace() {
@@ -233,6 +254,100 @@ struct SyncEngineTests {
         let row = try #require(try await repo.task(t.localId))
         #expect(row.serverId == onServer["id"]?.string)
         #expect(row.serverUpdatedAt != nil)
+    }
+
+    @Test func changesMadeWhileTheServerIsPausedWaitAndReachItWhenItResumes() async throws {
+        let (repo, engine, _) = try setUp()
+        let known = server.addElsewhere("Call the bank")
+        await engine.round() // The app already runs, with a token of its own, when the server is paused.
+
+        server.paused = true
+        let added = try await repo.add(title: "Buy milk", dueDate: "2026-10-22", dueTime: nil)
+        try await repo.setNote(known, "Ask about the card")
+        guard case .offline = await engine.round() else { Issue.record("expected offline"); return }
+        #expect(try await repo.task(added.localId)?.title == "Buy milk")
+        #expect(try await repo.task(known)?.note == "Ask about the card")
+        #expect(try await repo.pendingOps().map(\.mutation) == [Mutations.add, Mutations.update])
+
+        server.paused = false
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+        #expect(server.task(titled: "Buy milk")?["clientId"] == .string(added.localId))
+        #expect(server.task(titled: "Call the bank")?["note"] == "Ask about the card")
+        #expect(try await repo.pendingOps().isEmpty)
+    }
+
+    @Test func aChangeTheServerKeepsFailingHoldsUpOnlyItsOwnTaskAndNothingIsLost() async throws {
+        let (repo, engine, _) = try setUp()
+        let bank = server.addElsewhere("Call the bank")
+        await engine.round()
+
+        server.failsOn = "Ask about the card"
+        try await repo.setNote(bank, "Ask about the card")
+        try await repo.rename(bank, to: "Call the bank before noon")
+        _ = try await repo.add(title: "Buy milk", dueDate: nil, dueTime: nil)
+        for _ in 0..<2 {
+            guard case .offline = await engine.round() else { Issue.record("expected offline"); return }
+            #expect(server.task(titled: "Buy milk") == nil) // It may still be the server itself that is in trouble.
+        }
+        guard case .offline = await engine.round() else { Issue.record("expected offline"); return }
+        #expect(server.task(titled: "Buy milk") != nil)
+        _ = try await repo.add(title: "Buy bread", dueDate: nil, dueTime: nil)
+        guard case .offline = await engine.round() else { Issue.record("expected offline"); return }
+        #expect(server.task(titled: "Buy bread") != nil)
+        #expect(server.task(titled: "Call the bank") != nil)
+        #expect(try await repo.pendingOps().map(\.taskLocalId) == [bank, bank])
+        #expect(try await repo.task(bank)?.title == "Call the bank before noon")
+        #expect(try await repo.task(bank)?.note == "Ask about the card")
+
+        server.failsOn = nil
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+        #expect(server.task(titled: "Call the bank before noon")?["note"] == "Ask about the card")
+        #expect(try await repo.pendingOps().isEmpty)
+    }
+
+    @Test func changesToTheNextOccurrenceWaitForTheCompletionThatMakesIt() async throws {
+        let (repo, engine, _) = try setUp()
+        let plants = try await repo.add(title: "Water the plants", dueDate: "2026-10-22", dueTime: nil)
+        try await repo.setRepeat(plants.localId, RepeatRule(every: .day))
+        await engine.round()
+
+        server.failsOn = "completedOn"
+        try await repo.complete(plants.localId)
+        let next = try #require(try await repo.allTasks().first { $0.status == .todo })
+        try await repo.rename(next.localId, to: "Water the plants and the herbs")
+        _ = try await repo.add(title: "Buy milk", dueDate: nil, dueTime: nil)
+        for _ in 0..<3 { await engine.round() }
+        #expect(server.task(titled: "Buy milk") != nil)
+        #expect(try await repo.pendingOps().map(\.mutation) == [Mutations.complete, Mutations.update])
+        #expect(try await repo.task(next.localId)?.title == "Water the plants and the herbs")
+
+        server.failsOn = nil
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+        #expect(server.task(titled: "Water the plants and the herbs")?["dueDate"] == "2026-10-23")
+        #expect(server.allTasks.count == 3)
+
+        // The server has this occurrence, so it no longer depends on the one before.
+        server.failsOn = "Late note"
+        try await repo.setNote(plants.localId, "Late note")
+        try await repo.complete(next.localId)
+        for _ in 0..<3 { await engine.round() }
+        #expect(server.task(titled: "Water the plants and the herbs")?["status"] == "done")
+        #expect(try await repo.pendingOps().map(\.taskLocalId) == [plants.localId])
+    }
+
+    @Test func theNowFlagEndsOnTheTaskPickedLast() async throws {
+        let (repo, engine, _) = try setUp()
+        let first = server.addElsewhere("Picked first"), last = server.addElsewhere("Picked last")
+        await engine.round()
+        server.failsOn = "\"\(first)\""
+        try await repo.setNow(first)
+        try await repo.setNow(last)
+        for _ in 0..<3 { await engine.round() }
+        #expect(server.task(titled: "Picked last")?["isNow"] == false)
+        server.failsOn = nil
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+        #expect(server.task(titled: "Picked first")?["isNow"] == false)
+        #expect(server.task(titled: "Picked last")?["isNow"] == true)
     }
 
     @Test func aChangeWhoseAnswerWasLostIsResentAndAppliedOnce() async throws {

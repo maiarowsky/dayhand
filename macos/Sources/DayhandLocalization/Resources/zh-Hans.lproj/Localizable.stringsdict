@@ -44,6 +44,20 @@
 			<string>%lld 项受阻</string>
 		</dict>
 	</dict>
+	<key>%lld changes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@value@</string>
+		<key>value</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>%lld 项更改</string>
+		</dict>
+	</dict>
 	<key>%lld claims ran out</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -238,6 +252,20 @@
 			<string>lld</string>
 			<key>other</key>
 			<string>重复 %lld</string>
+		</dict>
+	</dict>
+	<key>%lld tasks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@value@</string>
+		<key>value</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>%lld 项任务</string>
 		</dict>
 	</dict>
 	<key>%lld tasks today</key>

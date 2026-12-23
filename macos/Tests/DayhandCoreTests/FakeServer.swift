@@ -8,8 +8,9 @@ import Foundation
  * change history (`app:getTask`), the settings (`app:updateSettings`), the agent reads the Mac shows (plan health,
  * approval requests, proposals) and the projects of backend 0.13.0 (`app:listProjects`, `addProject`, `updateProject`,
  * `deleteProject`, a task's `projectId`). With [hasProjects] off it is a 0.12.x server, answering as Convex does: a
- * project function is not found and a `projectId` argument fails the validator. It can go offline, lose an answer
- * after applying a change, and revoke the device. No network, no production.
+ * project function is not found and a `projectId` argument fails the validator. It refuses a call with the backend's
+ * codes. It can go offline, be paused, fail one change every time, lose an answer after applying a change, and revoke
+ * the device. No network, no production.
  */
 final class FakeServer: HTTPTransport, @unchecked Sendable {
     static let site = "https://fake.convex.site"
@@ -42,12 +43,16 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
     var proposals: [JSONValue] = []
     var clock: @Sendable () -> Int64 = { 1_800_000_000_000 }
     var offline = false
+    /// The deployment is paused, as with the pause button of the Convex dashboard: it answers, but runs no function.
+    var paused = false
     var revoked = false
     /// The next mutation is applied but its answer never arrives (a dropped connection).
     var loseNextAnswer = false
     /// The next mutation is refused with a 503 before it runs (a server hiccup).
     var failNextMutation = false
     var rejectNextMutation = false
+    /// A mutation with this text in its arguments fails every time without a code, as one that runs out of time does.
+    var failsOn: String?
     private(set) var requests: [(path: String, bearer: String?, body: JSONValue)] = []
 
     func post(_ url: URL, json: Data, bearer: String?) async throws -> HTTPReply {
@@ -55,6 +60,7 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
             let body = JSONValue.decode(json) ?? .null
             requests.append((url.path, bearer, body))
             if offline { throw URLError(.notConnectedToInternet) }
+            if paused { return pausedReply(url.path) }
             switch url.path {
             case "/auth/pair": return pair(body)
             case "/auth/token": return token(body)
@@ -68,10 +74,13 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
                 }
                 if url.path == "/api/mutation", rejectNextMutation {
                     rejectNextMutation = false
-                    return failure("Mutation refused")
+                    return refusal("invalid_argument", "Mutation refused")
                 }
                 let path = body["path"]?.string ?? ""
                 let args = body["args"]?.array?.first ?? [:]
+                if url.path == "/api/mutation", let failsOn, args.encoded().contains(failsOn) {
+                    return fault("Function execution timed out (maximum duration: 1s)")
+                }
                 let reply = url.path == "/api/query" ? query(path, args) : mutation(path, args)
                 if url.path == "/api/mutation", loseNextAnswer {
                     loseNextAnswer = false
@@ -202,13 +211,32 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
 
     private func success(_ value: JSONValue) -> HTTPReply { HTTPReply(status: 200, json: ["status": "success", "value": value]) }
 
-    private func failure(_ message: String) -> HTTPReply {
-        HTTPReply(status: Self.udfFailed, json: ["status": "error", "errorMessage": .string(message)])
+    /// What `fail(code, message)` in `backend/convex/lib/core.ts` makes of a call.
+    private func refusal(_ code: String, _ message: String) -> HTTPReply {
+        HTTPReply(status: Self.udfFailed, json: [
+            "status": "error", "errorMessage": .string("[Request ID: 1] Server Error\nUncaught ConvexError: \(message)\n"),
+            "errorData": ["code": .string(code), "message": .string(message)],
+        ])
     }
 
-    /// What Convex answers (HTTP 200) for a function the deployment does not have.
-    private func missing(_ path: String) -> HTTPReply {
-        HTTPReply(status: 200, json: ["status": "error", "errorMessage": .string("[Request ID: 1] Server Error\nCould not find public function for '\(path)'.\n")])
+    private func refusal(_ refusal: Refusal) -> HTTPReply { self.refusal(refusal.code, refusal.message) }
+
+    /// What Convex itself answers when it did not run a function to its end: HTTP 200 and no `errorData`.
+    private func fault(_ reason: String) -> HTTPReply {
+        HTTPReply(status: 200, json: ["status": "error", "errorMessage": .string("[Request ID: 1] Server Error\n\(reason)\n")])
+    }
+
+    private func missing(_ path: String) -> HTTPReply { fault("Could not find public function for '\(path)'.") }
+
+    private func unknownArgument(_ name: String) -> HTTPReply {
+        fault("ArgumentValidationError: Object contains extra field `\(name)` that is not in the validator.")
+    }
+
+    /// What a paused deployment answers: a function call fails as any other, `/auth/*` with 500.
+    private func pausedReply(_ urlPath: String) -> HTTPReply {
+        let reason = "Cannot run functions while this deployment is paused. Resume the deployment in the dashboard settings to allow functions to run."
+        if urlPath.hasPrefix("/api/") { return fault(reason) }
+        return HTTPReply(status: 500, json: ["code": .string("[Request ID: 1] Server Error: \(reason)"), "trace": .string(reason)])
     }
 
     private func query(_ path: String, _ args: JSONValue) -> HTTPReply {
@@ -222,10 +250,12 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
         case "app:listProposals": return success(.array(proposals))
         case "app:getTask":
             let id = args["taskId"]?.string ?? ""
-            guard id.hasPrefix(idPrefix) else { return failure("Invalid arguments: taskId must be a task id or \"#<number>\", got \"\(id)\"") }
-            guard let task = tasks[id] else { return failure("Task \(id) not found") }
+            guard id.hasPrefix(idPrefix) else {
+                return refusal("invalid_argument", "Invalid arguments: taskId must be a task id or \"#<number>\", got \"\(id)\"")
+            }
+            guard let task = tasks[id] else { return refusal("not_found", "Task \(id) not found") }
             return success(["task": task, "history": .array(events[id] ?? [])])
-        default: return failure("unknown query \(path)")
+        default: return missing(path)
         }
     }
 
@@ -240,7 +270,7 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
     private func mutation(_ path: String, _ args: JSONValue) -> HTTPReply {
         if let clientId = args["clientId"]?.string, let earlier = seenClientIds[clientId] { return success(earlier) }
         if args["projectId"] != nil, ["app:add", "app:update"].contains(path), !hasProjects {
-            return failure("ArgumentValidationError: Object contains extra field `projectId` that is not in the validator.")
+            return unknownArgument("projectId")
         }
         let value: JSONValue
         switch path {
@@ -248,11 +278,11 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
             guard hasProjects else { return missing(path) }
             switch projectMutation(path, args) {
             case .success(let result): value = result
-            case .failure(let refusal): return failure(refusal.message)
+            case .failure(let reason): return refusal(reason)
             }
         case "app:add":
             if let ref = args["projectId"]?.string {
-                guard case .success = projectTarget(ref, current: nil) else { return failure(projectRefusal(ref)) }
+                if case .failure(let reason) = projectTarget(ref, current: nil) { return refusal(reason) }
             }
             value = add(args)
         case "app:updateSettings":
@@ -263,12 +293,16 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
             settings = .object(next)
             value = settings
         default:
-            guard let id = args["taskId"]?.string, tasks[id] != nil else { return failure("Task not found") }
-            if tasks[id]?["deletedAt"] != nil, path != "app:restore" { return failure("Task is in the trash") }
+            guard let id = args["taskId"]?.string, tasks[id] != nil else { return refusal("not_found", "Task not found") }
+            if tasks[id]?["deletedAt"] != nil, path != "app:restore" {
+                return refusal("invalid_argument", "Task is in the trash; restore it first")
+            }
             var resolved = args.object ?? [:]
             if let ref = args["projectId"]?.string {
-                guard case .success(let projectId) = projectTarget(ref, current: tasks[id]?["projectId"]?.string) else { return failure(projectRefusal(ref)) }
-                resolved["projectId"] = projectId.map(JSONValue.string) ?? .null
+                switch projectTarget(ref, current: tasks[id]?["projectId"]?.string) {
+                case .success(let projectId): resolved["projectId"] = projectId.map(JSONValue.string) ?? .null
+                case .failure(let reason): return refusal(reason)
+                }
             }
             switch path {
             case "app:update":
@@ -279,7 +313,7 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
                 }
             case "app:complete":
                 if args["completedOn"] != nil, !takesCompletedOn {
-                    return failure("ArgumentValidationError: Object contains extra field `completedOn` that is not in the validator.")
+                    return unknownArgument("completedOn")
                 }
                 let wasDone = tasks[id]?["status"]?.string == "done"
                 change(id, action: "complete") { $0["status"] = "done"; $0["completedAt"] = .of(clock()); $0["isNow"] = false }
@@ -307,7 +341,7 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
             case "app:restore":
                 change(id, action: "restore") { task in if task["deletedAt"] != nil { task["deletedAt"] = nil } else { task["archivedAt"] = nil } }
             default:
-                return failure("unknown mutation \(path)")
+                return missing(path)
             }
             value = tasks[id] ?? .null
         }
@@ -390,6 +424,7 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
     // MARK: Projects (backend 0.13.0, convex/lib/projectOps.ts)
 
     struct Refusal: Error {
+        var code = "invalid_argument"
         let message: String
     }
 
@@ -407,16 +442,13 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
     /// The project a task goes to: nil for "none"; an archived project takes only the task already in it.
     private func projectTarget(_ ref: String, current: String?) -> Result<String?, Refusal> {
         if nameKey(ref) == ProjectRules.noProject { return .success(nil) }
-        guard let project = findProject(ref), let id = project["id"]?.string else { return .failure(Refusal(message: "Project \"\(ref)\" not found")) }
+        guard let project = findProject(ref), let id = project["id"]?.string else {
+            return .failure(Refusal(code: "not_found", message: "Project \"\(ref)\" not found"))
+        }
         if project["archived"]?.bool == true, id != current {
             return .failure(Refusal(message: "Project \"\(project["name"]?.string ?? "")\" is archived; restore it first"))
         }
         return .success(id)
-    }
-
-    private func projectRefusal(_ ref: String) -> String {
-        if case .failure(let refusal) = projectTarget(ref, current: nil) { return refusal.message }
-        return "refused"
     }
 
     private func patched(_ project: JSONValue?, _ fields: [String: JSONValue]) -> JSONValue {
@@ -451,7 +483,7 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
             return .success(addProject(args))
         }
         guard let ref = args["projectId"]?.string, let project = findProject(ref), let id = project["id"]?.string else {
-            return .failure(Refusal(message: "Project \"\(args["projectId"]?.string ?? "")\" not found"))
+            return .failure(Refusal(code: "not_found", message: "Project \"\(args["projectId"]?.string ?? "")\" not found"))
         }
         if path == "app:updateProject" {
             if let name = args["name"]?.string,
@@ -473,12 +505,17 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
         let moveTo = args["moveTasksTo"]?.string
         var target: String?
         if let moveTo {
-            guard case .success(let resolved) = projectTarget(moveTo, current: nil) else { return .failure(Refusal(message: projectRefusal(moveTo))) }
-            target = resolved
+            switch projectTarget(moveTo, current: nil) {
+            case .success(let resolved): target = resolved
+            case .failure(let reason): return .failure(reason)
+            }
         }
         let owned = order.filter { tasks[$0]?["projectId"]?.string == id }
         if !owned.isEmpty, moveTo == nil {
-            return .failure(Refusal(message: "Project \"\(project["name"]?.string ?? "")\" has \(owned.count) tasks: pass moveTasksTo, a project or \"none\""))
+            return .failure(Refusal(
+                code: "precondition_failed",
+                message: "Project \"\(project["name"]?.string ?? "")\" has \(owned.count) tasks: pass moveTasksTo, a project or \"none\""
+            ))
         }
         for taskId in owned {
             change(taskId, action: "update") { $0["projectId"] = target.map(JSONValue.string) }

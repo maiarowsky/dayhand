@@ -18,6 +18,11 @@ Dayhand). **Not now** keeps everything on this Mac until you connect; what you a
 **Disconnect** forgets the sign-in on this Mac and keeps the plan; `dayhand revoke <deviceId>` ends it
 on the server. When the server revokes the Mac, Today says so, and the tasks and waiting changes stay.
 
+A code for **another server** than the one whose plan is on the Mac first asks **Replace the plan on this
+Mac?**, with how many tasks, projects and waiting changes would go. **Cancel** keeps everything. If you
+add or change something while the Mac is connecting, nothing is cleared, the Mac stays with the previous
+server, and you connect again with a new code.
+
 ## The window
 
 A sidebar on the left lists the places: Inbox, **Today**, **All Tasks**, **No Project**, the projects
@@ -100,7 +105,8 @@ building again.
 ## How it stays in sync
 
 Every change goes into the Mac's database and an outbox at once, so the window never waits for the
-network. Task sync and plan-health refresh rules: [Mac sync behavior](../macos/README.md#how-it-works).
+network. While the server cannot be reached or is paused, the changes wait in the outbox, and a line in
+the window says how many. Task sync and plan-health refresh rules: [Mac sync behavior](../macos/README.md#how-it-works).
 
 | What | Where |
 |---|---|

@@ -12,6 +12,8 @@
 	<string>%@（ゴミ箱）</string>
 	<key>%@ at %@</key>
 	<string>%1$@ %2$@</string>
+	<key>%@ not sent to %@ yet will be lost.</key>
+	<string>%2$@ にまだ送信されていない%1$@は失われます。</string>
 	<key>%@ of %@</key>
 	<string>%1$@ / %2$@</string>
 	<key>%@ on the day</key>
@@ -546,6 +548,8 @@
 	<string>プロジェクト：%@</string>
 	<key>Projects</key>
 	<string>プロジェクト</string>
+	<key>Projects removed from this Mac: %lld (including their notes).</key>
+	<string>この Mac から削除されるプロジェクト：%lld（メモを含む）。</string>
 	<key>Proof of completion</key>
 	<string>完了の証拠</string>
 	<key>Proposals (%lld)</key>
@@ -580,6 +584,10 @@
 	<string>繰り返し</string>
 	<key>Repeats</key>
 	<string>繰り返し</string>
+	<key>Replace and Connect</key>
+	<string>置き換えて接続</string>
+	<key>Replace the plan on this Mac?</key>
+	<string>この Mac のプランを置き換えますか？</string>
 	<key>Requests and proposals</key>
 	<string>リクエストと提案</string>
 	<key>Requires a connection to the server.</key>
@@ -694,6 +702,8 @@
 	<string>名前を入力してください。</string>
 	<key>The note is too long.</key>
 	<string>メモが長すぎます。</string>
+	<key>The plan on this Mac changed while connecting, so nothing was cleared. Connect again with a new code.</key>
+	<string>接続中にこの Mac のプランが変更されたため、何も消去しませんでした。新しいコードでもう一度接続してください。</string>
 	<key>The reminders are not valid.</key>
 	<string>リマインダーが正しくありません。</string>
 	<key>The repeat rule is not valid.</key>
@@ -734,6 +744,8 @@
 	<string>新しいタスクは追加できません。既存のタスクはそのまま残ります。</string>
 	<key>This Mac</key>
 	<string>この Mac</string>
+	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac. What reached %@ stays there.</key>
+	<string>この Mac には %1$@ のプランがあります。%2$@ に接続すると、そちらのプランに置き換わり、%3$@がこの Mac から削除されます。%4$@ に届いた分はそのまま残ります。</string>
 	<key>This version</key>
 	<string>このバージョン</string>
 	<key>Tick %@</key>
@@ -750,6 +762,8 @@
 	<string>明日へ</string>
 	<key>To do</key>
 	<string>未着手</string>
+	<key>To keep them, connect to %@ again.</key>
+	<string>残しておくには、%@ に再接続してください。</string>
 	<key>To plan</key>
 	<string>予定を決める</string>
 	<key>To today</key>

@@ -12,6 +12,8 @@
 	<string>%@ (dans la corbeille)</string>
 	<key>%@ at %@</key>
 	<string>%1$@ à %2$@</string>
+	<key>%@ not sent to %@ yet will be lost.</key>
+	<string>Ce qui n’a pas encore été envoyé à %2$@ sera perdu (%1$@).</string>
 	<key>%@ of %@</key>
 	<string>%1$@ sur %2$@</string>
 	<key>%@ on the day</key>
@@ -546,6 +548,8 @@
 	<string>Projet : %@</string>
 	<key>Projects</key>
 	<string>Projets</string>
+	<key>Projects removed from this Mac: %lld (including their notes).</key>
+	<string>Projets supprimés de ce Mac : %lld (avec leurs notes).</string>
 	<key>Proof of completion</key>
 	<string>Preuve de réalisation</string>
 	<key>Proposals (%lld)</key>
@@ -580,6 +584,10 @@
 	<string>Répétition</string>
 	<key>Repeats</key>
 	<string>Se répète</string>
+	<key>Replace and Connect</key>
+	<string>Remplacer et se connecter</string>
+	<key>Replace the plan on this Mac?</key>
+	<string>Remplacer le plan sur ce Mac ?</string>
 	<key>Requests and proposals</key>
 	<string>Demandes et propositions</string>
 	<key>Requires a connection to the server.</key>
@@ -694,6 +702,8 @@
 	<string>Le nom ne peut pas être vide.</string>
 	<key>The note is too long.</key>
 	<string>La note est trop longue.</string>
+	<key>The plan on this Mac changed while connecting, so nothing was cleared. Connect again with a new code.</key>
+	<string>Le plan sur ce Mac a changé pendant la connexion, rien n’a donc été effacé. Reconnectez-vous avec un nouveau code.</string>
 	<key>The reminders are not valid.</key>
 	<string>Les rappels ne sont pas valides.</string>
 	<key>The repeat rule is not valid.</key>
@@ -734,6 +744,8 @@
 	<string>Ils n’acceptent pas de nouvelles tâches ; leurs tâches y restent.</string>
 	<key>This Mac</key>
 	<string>Ce Mac</string>
+	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac. What reached %@ stays there.</key>
+	<string>Ce Mac contient le plan de %1$@. Se connecter à %2$@ le remplace par le plan de ce serveur et retire %3$@ de ce Mac. Ce qui est parvenu à %4$@ y reste.</string>
 	<key>This version</key>
 	<string>Cette version</string>
 	<key>Tick %@</key>
@@ -750,6 +762,8 @@
 	<string>À demain</string>
 	<key>To do</key>
 	<string>À faire</string>
+	<key>To keep them, connect to %@ again.</key>
+	<string>Pour les conserver, reconnectez-vous à %@.</string>
 	<key>To plan</key>
 	<string>À planifier</string>
 	<key>To today</key>

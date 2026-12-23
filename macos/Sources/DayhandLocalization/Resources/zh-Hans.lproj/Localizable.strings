@@ -12,6 +12,8 @@
 	<string>%@（在回收站中）</string>
 	<key>%@ at %@</key>
 	<string>%1$@ %2$@</string>
+	<key>%@ not sent to %@ yet will be lost.</key>
+	<string>尚未发送到 %2$@ 的 %1$@将会丢失。</string>
 	<key>%@ of %@</key>
 	<string>%1$@ / %2$@</string>
 	<key>%@ on the day</key>
@@ -546,6 +548,8 @@
 	<string>项目：%@</string>
 	<key>Projects</key>
 	<string>项目</string>
+	<key>Projects removed from this Mac: %lld (including their notes).</key>
+	<string>将从这台 Mac 移除的项目：%lld（包括备注）。</string>
 	<key>Proof of completion</key>
 	<string>完成证明</string>
 	<key>Proposals (%lld)</key>
@@ -580,6 +584,10 @@
 	<string>重复</string>
 	<key>Repeats</key>
 	<string>重复</string>
+	<key>Replace and Connect</key>
+	<string>替换并连接</string>
+	<key>Replace the plan on this Mac?</key>
+	<string>替换这台 Mac 上的计划？</string>
 	<key>Requests and proposals</key>
 	<string>请求和提议</string>
 	<key>Requires a connection to the server.</key>
@@ -694,6 +702,8 @@
 	<string>名称不能为空。</string>
 	<key>The note is too long.</key>
 	<string>备注太长。</string>
+	<key>The plan on this Mac changed while connecting, so nothing was cleared. Connect again with a new code.</key>
+	<string>连接期间这台 Mac 上的计划发生了变化，因此没有清除任何内容。请使用新的配对码重新连接。</string>
 	<key>The reminders are not valid.</key>
 	<string>提醒无效。</string>
 	<key>The repeat rule is not valid.</key>
@@ -734,6 +744,8 @@
 	<string>不接收新任务；其中的任务保留不变。</string>
 	<key>This Mac</key>
 	<string>这台 Mac</string>
+	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac. What reached %@ stays there.</key>
+	<string>这台 Mac 上是 %1$@ 的计划。连接到 %2$@ 会用那里的计划替换它，并从这台 Mac 上移除 %3$@。已同步到 %4$@ 的内容会保留在那里。</string>
 	<key>This version</key>
 	<string>当前版本</string>
 	<key>Tick %@</key>
@@ -750,6 +762,8 @@
 	<string>移到明天</string>
 	<key>To do</key>
 	<string>待办</string>
+	<key>To keep them, connect to %@ again.</key>
+	<string>如需保留，请重新连接 %@。</string>
 	<key>To plan</key>
 	<string>待安排</string>
 	<key>To today</key>

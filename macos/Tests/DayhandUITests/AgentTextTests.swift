@@ -32,7 +32,7 @@ struct AgentTextTests {
         let zone = "Europe/Warsaw"
         let now = Int64(1_800_000_000_000)
         let today = HelmDates.localDate(now, zone)
-        let time = DateText.time(HelmDates.localAt(now + 3_600_000, zone).time.description)
+        let time = run("en") { DateText.time(HelmDates.localAt(now + 3_600_000, zone).time.description) }
         var task = TaskItem(localId: "t", title: "Ship", createdAt: 0, updatedAt: 0, claimedBy: "claude", claimExpiresAt: now + 3_600_000)
         #expect(run("en") { AgentSectionText.claim(task, now: now, today: today, timezone: zone) } == "Agent claude works on it until Today, \(time)")
         #expect(run("pl") { AgentSectionText.claim(task, now: now, today: today, timezone: zone) } == "Przejęte przez agenta claude do: Dzisiaj, \(time)")
@@ -81,7 +81,7 @@ struct AgentTextTests {
         let now = Int64(1_800_000_000_000)
         let today = HelmDates.localDate(now, zone)
         let request = ApprovalRequest(id: "a", action: "Deploy", requestedBy: "claude", expiresAt: now)
-        let time = DateText.time(HelmDates.localAt(now, zone).time.description)
+        let time = run("en") { DateText.time(HelmDates.localAt(now, zone).time.description) }
         #expect(run("en") { AgentText.asked(request, today: today, timezone: zone) } == "Asked by claude · expires Today, \(time)")
         #expect(run("en") { AgentText.taskName(ref: 3, title: "Deploy") } == "#3 Deploy")
         #expect(AgentText.taskName(ref: nil, title: nil) == nil)

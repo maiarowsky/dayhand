@@ -425,14 +425,29 @@ public final class TaskRepository: Sendable {
         try await writer.write { db in try db.execute(sql: "DELETE FROM meta WHERE key = ?", arguments: [Meta.planHealthKey]) }
     }
 
-    /// Forgets every task, project, history and waiting change (Disconnect and pairing with another account).
-    public func eraseAll() async throws {
+    /// How much of a plan this Mac holds: every task (the trash included), project and change waiting for the server.
+    public func planSize() async throws -> PlanSize {
+        try await writer.read { db in try Self.planSize(db) }
+    }
+
+    private static func planSize(_ db: Database) throws -> PlanSize {
+        (try TaskItem.fetchCount(db), try OutboxOp.fetchCount(db), try Project.fetchCount(db))
+    }
+
+    /**
+     * Forgets every task, project, history and waiting change (before connecting to another server). With a [size], a
+     * plan that is no longer of that size stays whole and the answer is false.
+     */
+    @discardableResult
+    public func eraseAll(ifStill size: PlanSize? = nil) async throws -> Bool {
         try await writer.write { db in
+            if let size, try Self.planSize(db) != size { return false }
             _ = try TaskItem.deleteAll(db)
             _ = try Project.deleteAll(db)
             _ = try TaskEvent.deleteAll(db)
             _ = try OutboxOp.deleteAll(db)
             _ = try db.execute(sql: "DELETE FROM meta")
+            return true
         }
     }
 
@@ -528,8 +543,8 @@ public final class TaskRepository: Sendable {
 // MARK: - Outbox store
 
 extension TaskRepository: OutboxStore {
-    public func next() async throws -> OutboxOp? {
-        try await writer.read { db in try OutboxOp.order(Column("seq")).fetchOne(db) }
+    public func next(after seq: Int64? = nil) async throws -> OutboxOp? {
+        try await writer.read { db in try OutboxOp.filter(Column("seq") > (seq ?? 0)).order(Column("seq")).fetchOne(db) }
     }
 
     public func serverIdOf(_ taskLocalId: String) async throws -> String? {
@@ -554,8 +569,7 @@ extension TaskRepository: OutboxStore {
             }
             // The next occurrence shown since a completion becomes the server's, or goes when the server made none
             // (the task was already done elsewhere, or its rule changed there).
-            guard op.mutation == Mutations.complete, let shown = JSONValue.decode(op.argsJson)?[Mutations.shownNext]?.string,
-                  var next = try TaskItem.fetchOne(db, key: shown), next.serverId == nil else { return }
+            guard let shown = op.shownNext, var next = try TaskItem.fetchOne(db, key: shown), next.serverId == nil else { return }
             if let serverId = value["next"]?["id"]?.string {
                 if let arrived = try TaskItem.filter(Column("serverId") == serverId).fetchOne(db) {
                     // A snapshot read while the answer was lost brought it already: the changes made here move onto it.
@@ -573,16 +587,9 @@ extension TaskRepository: OutboxStore {
 
     public func reject(_ op: OutboxOp, reason: String) async throws {
         try await writer.write { db in
-            guard var op = try OutboxOp.fetchOne(db, key: op.seq) else { return }
+            guard let op = try OutboxOp.fetchOne(db, key: op.seq) else { return }
             // A task change refused for its project stays and goes again without it; see `ProjectSync.refused`.
             if try ProjectSync.refused(db, op, reason: reason) { return }
-            // A server older than 0.14.1 does not take the completion day: completion goes again without it.
-            if op.mutation == Mutations.complete, RemoteJSON.refusesCompletedOnField(reason),
-               var args = JSONValue.decode(op.argsJson)?.object, args.removeValue(forKey: "completedOn") != nil {
-                op.argsJson = JSONValue.object(args).encoded()
-                try op.update(db)
-                return
-            }
             _ = try OutboxOp.deleteOne(db, key: op.seq)
             guard let localId = op.taskLocalId else { return }
             let creating = try op.mutation == Mutations.add && TaskItem.fetchOne(db, key: localId)?.serverId == nil
@@ -599,6 +606,19 @@ extension TaskRepository: OutboxStore {
                 task.serverUpdatedAt = nil
                 try task.save(db)
             }
+        }
+    }
+
+    public func adapt(_ op: OutboxOp, reason: String) async throws -> Bool {
+        try await writer.write { db in
+            guard var op = try OutboxOp.fetchOne(db, key: op.seq) else { return false }
+            if RemoteJSON.refusesProjectField(reason) { return try ProjectSync.unknownToServer(db, op) }
+            // A server older than 0.14.1 does not take the completion day.
+            guard op.mutation == Mutations.complete, RemoteJSON.refusesCompletedOnField(reason),
+                  var args = JSONValue.decode(op.argsJson)?.object, args.removeValue(forKey: "completedOn") != nil else { return false }
+            op.argsJson = JSONValue.object(args).encoded()
+            try op.update(db)
+            return true
         }
     }
 

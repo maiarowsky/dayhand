@@ -10,6 +10,8 @@ struct ConnectView: View {
     @State private var code = ""
     @State private var working = false
     @State private var error: String?
+    /// The plan of another server, while the user is asked whether to replace it.
+    @State private var replace: PlanReplace?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -20,7 +22,7 @@ struct ConnectView: View {
             Form {
                 TextField(tr("Server address"), text: $address, prompt: Text(verbatim: "https://<name>.convex.site"))
                 TextField(tr("Pairing code"), text: $code, prompt: Text(verbatim: "XXXX-XXXX-XXXX"))
-                    .onSubmit(connect)
+                    .onSubmit { connect() }
             }
             .formStyle(.grouped)
             if let error {
@@ -35,7 +37,7 @@ struct ConnectView: View {
                 }
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
-                Button(tr("Connect"), action: connect)
+                Button(tr("Connect")) { connect() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(working || address.isEmpty || code.isEmpty)
             }
@@ -46,17 +48,51 @@ struct ConnectView: View {
             address = model.connectPrefill?.serverUrl ?? model.lastServerUrl ?? ""
             code = model.connectPrefill?.code ?? ""
         }
+        .confirmationDialog(
+            tr("Replace the plan on this Mac?"),
+            isPresented: Binding(get: { replace != nil }, set: { if !$0 { replace = nil } }),
+            presenting: replace
+        ) { replace in
+            Button(tr("Replace and Connect"), role: .destructive) { connect(agreed: replace) }
+            Button(tr("Cancel"), role: .cancel) {}
+        } message: { replace in
+            Text(Self.question(replace))
+        }
     }
 
-    private func connect() {
+    private func connect(agreed: PlanReplace? = nil) {
         guard !working else { return }
         working = true
         error = nil
         Task {
-            let failure = await model.connect(address: address, code: code)
+            let outcome = await model.connect(address: address, code: code, agreed: agreed)
             working = false
-            error = failure.map(Self.message)
+            switch outcome {
+            case .connected: break
+            case .failed(let reason): error = Self.message(reason)
+            case .replacesPlan(let plan): replace = plan
+            }
         }
+    }
+
+    /// What goes from this Mac, what the old server never got and how to keep it, as the Android app asks.
+    static func question(_ replace: PlanReplace) -> String {
+        let old = hostAndPort(replace.oldServer)
+        let new = hostAndPort(replace.newServer)
+        let tasks = tr("\(replace.tasks) tasks")
+        var parts = [tr("This Mac holds the plan of \(old). Connecting to \(new) replaces it with the plan there and removes \(tasks) from this Mac. What reached \(old) stays there.")]
+        if replace.projects > 0 { parts.append(tr("Projects removed from this Mac: \(replace.projects) (including their notes).")) }
+        if replace.pending > 0 {
+            let changes = tr("\(replace.pending) changes")
+            parts.append(tr("\(changes) not sent to \(old) yet will be lost."))
+        }
+        parts.append(tr("To keep them, connect to \(old) again."))
+        return parts.joined(separator: "\n\n")
+    }
+
+    private static func hostAndPort(_ url: String) -> String {
+        guard let components = URLComponents(string: url), let host = components.host else { return url }
+        return components.port.map { "\(host):\($0)" } ?? host
     }
 
     /// The reasons in words, as the Android Connect screen says them.
@@ -72,6 +108,7 @@ struct ConnectView: View {
         case .notDayhand: return tr("Something answered at that address, but it is not a Dayhand server.")
         case .serverError: return tr("The server has a problem. Try again later.")
         case .storage: return tr("The sign-in could not be saved in the Keychain.")
+        case .planChanged: return tr("The plan on this Mac changed while connecting, so nothing was cleared. Connect again with a new code.")
         }
     }
 }

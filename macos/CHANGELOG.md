@@ -55,16 +55,23 @@ latest one below).
 - The local database keeps projects and each task's project (migration v4); the next snapshot fills them in.
   Migrations v5 to v7 only clean up after development builds of 0.4.0, which queued project changes: v7 drops them
   from the outbox together with the projects the server never confirmed (their tasks stay, without a project).
-- The offline queue holds task changes (and the settings) only, appended at the end and sent oldest first, with no
-  barriers or waiting conditions. A task goes only into a project the server has confirmed. When the server refuses an
-  assignment because the project was archived or deleted on another device, the task stays, the assignment is taken
-  off and the refusal shows as other refusals do. Projects match only by server id or `clientId`, never by name.
+- The offline queue holds task changes (and the settings) only, appended at the end and sent oldest first. A task
+  goes only into a project the server has confirmed. When the server refuses an assignment because the project was
+  archived or deleted on another device, the task stays, the assignment is taken off and the refusal shows as other
+  refusals do. Projects match only by server id or `clientId`, never by name.
 - With a server older than 0.13.0 (no projects) nothing on the Mac is lost: tasks keep syncing, sent without
   `projectId`, with no retry loop. Project changes and new assignments say "Needs backend 0.13.0 or later",
   localized, as does the status line.
 
 ### Fixed
 
+- A task or change made while the server was paused, or when it ran out of time, could disappear from the Mac without
+  reaching the server: an error of the server counted as a refusal. Now only a refusal with one of the backend's codes
+  drops a change, and any other error keeps it until the server answers. A change that fails every time no longer
+  holds up the rest: after three failures only the changes that build on it wait.
+- Connecting to another server sent it the changes still waiting for the first one. Dayhand now asks **Replace the
+  plan on this Mac?** first, as on the phone, with how many tasks, projects and waiting changes would go. After a yes
+  the plan and those changes are erased before the new server's plan comes down. **Cancel** changes nothing.
 - A task restored from the trash on another device during a poll could leave the Mac until the next poll, with its
   cached history and project: `app:listAll` and `app:listTrash` are separate queries, and a task that moved between
   them was in neither. A known task both lists miss is now read once more (`app:getTask`); it goes only when the

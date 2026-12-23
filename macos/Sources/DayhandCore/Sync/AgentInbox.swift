@@ -104,7 +104,7 @@ public struct AgentInbox: Hashable, Sendable {
     private static func error(_ result: SendResult) -> LoadError {
         switch result {
         case .unauthorized: return .unauthorized
-        case .rejected(let message), .failed(let message): return .failed(message)
+        case .rejected(let message), .undecided(let message), .failed(let message): return .failed(message)
         case .applied: return .failed("unexpected")
         }
     }
