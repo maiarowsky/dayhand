@@ -7,8 +7,9 @@
 namespace dayhand {
 
 /**
- * One local change waiting for the server. Rows are sent strictly in [seq] order and deleted only after the server
- * answered, so they survive the app being quit and the computer restarting.
+ * One local change waiting for the server. Rows are sent in [seq] order (one that fails does not hold back other
+ * tasks) and deleted only after the server applied them or refused them for good, so they survive the app being quit
+ * and the computer restarting.
  *
  * [argsJson] holds the mutation arguments without `taskId`: the task is named by [taskLocalId] and its server id is
  * filled in at send time, because a task created offline has none yet. [clientId] is also inside [argsJson]; the

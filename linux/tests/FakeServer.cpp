@@ -22,9 +22,11 @@ HttpReply success(const QJsonValue &value)
     return reply(200, {{u"status"_s, u"success"_s}, {u"value"_s, value}});
 }
 
-HttpReply failure(const QString &message)
+/// A function that ran and refused the call: the backend's `fail(code, message)`.
+HttpReply refusal(const QString &code, const QString &message)
 {
-    return reply(FakeServer::udfFailed, {{u"status"_s, u"error"_s}, {u"errorMessage"_s, message}});
+    return reply(FakeServer::udfFailed, {{u"status"_s, u"error"_s}, {u"errorMessage"_s, message},
+                                         {u"errorData"_s, QJsonObject{{u"code"_s, code}, {u"message"_s, message}}}});
 }
 
 HttpReply invalidGrant()
@@ -33,6 +35,11 @@ HttpReply invalidGrant()
 }
 
 } // namespace
+
+HttpReply FakeServer::errorWithoutCode()
+{
+    return reply(200, {{u"status"_s, u"error"_s}, {u"errorMessage"_s, u"[Request ID: 0123456789abcdef] Server Error"_s}});
+}
 
 HttpReply FakeServer::post(const QUrl &url, const QByteArray &json, const QString &bearer)
 {
@@ -48,14 +55,15 @@ HttpReply FakeServer::post(const QUrl &url, const QByteArray &json, const QStrin
     if (path != u"/api/mutation" && path != u"/api/query")
         return {404, "<html>Not found</html>", {}, {}};
     if (!validJwts.contains(bearer))
-        return reply(udfFailed, {{u"status"_s, u"error"_s}, {u"errorMessage"_s, u"Sign in required"_s},
-                                 {u"errorData"_s, QJsonObject{{u"code"_s, u"unauthenticated"_s}}}});
+        return refusal(u"unauthenticated"_s, u"Sign in required"_s);
     if (path == u"/api/mutation" && failNextMutation) {
         failNextMutation = false;
         return {503, "busy", {}, {}};
     }
     const QString function = body[u"path"].toString();
     const QJsonObject args = body[u"args"][0].toObject();
+    if (const auto broken = breakdown ? breakdown(function, args) : std::nullopt)
+        return *broken;
     if (path == u"/api/query")
         return query(function, args);
     const HttpReply answer = mutation(function, args);
@@ -148,13 +156,14 @@ HttpReply FakeServer::query(const QString &path, const QJsonObject &args)
     if (path == u"app:getTask") {
         const QString id = args[u"taskId"].toString();
         if (!id.startsWith(idPrefix))
-            return failure(u"Invalid arguments: taskId must be a task id or \"#<number>\", got \"%1\""_s.arg(id));
+            return refusal(u"invalid_argument"_s,
+                           u"Invalid arguments: taskId must be a task id or \"#<number>\", got \"%1\""_s.arg(id));
         if (!tasks.contains(id))
-            return failure(u"Task %1 not found"_s.arg(id));
+            return refusal(u"not_found"_s, u"Task %1 not found"_s.arg(id));
         return success(QJsonObject{{u"task"_s, tasks.value(id)}, {u"history"_s, QJsonArray()}});
     }
     if (path != u"app:listAll" && path != u"app:listTrash")
-        return failure(u"unknown query "_s + path);
+        return errorWithoutCode();
     const bool trash = path == u"app:listTrash";
     QJsonArray list;
     for (const QJsonObject &task : allTasks()) {
@@ -176,15 +185,21 @@ HttpReply FakeServer::mutation(const QString &path, const QJsonObject &args)
     QJsonValue value;
     if (path == u"app:add") {
         value = add(args);
+    } else if (path == u"app:updateSettings") {
+        for (auto it = args.begin(); it != args.end(); ++it) {
+            if (it.key() != u"clientId")
+                settings.insert(it.key(), it.value());
+        }
+        value = settings;
     } else {
         const QString id = args[u"taskId"].toString();
         const bool clearNow = path == u"app:setNow" && args[u"taskId"].isNull();
         if (!clearNow && !tasks.contains(id))
-            return failure(u"Task not found"_s);
+            return refusal(u"not_found"_s, u"Task %1 not found"_s.arg(id));
         if (!clearNow && tasks.value(id).contains(u"deletedAt") && path != u"app:restore")
-            return failure(u"Task is in the trash"_s);
+            return refusal(u"invalid_argument"_s, u"Task is in the trash; restore it first"_s);
         if (!applyChange(path, id, args))
-            return failure(u"unknown mutation "_s + path);
+            return errorWithoutCode();
         value = clearNow ? QJsonValue(QJsonValue::Null) : QJsonValue(tasks.value(id));
     }
     if (!clientId.isEmpty())

@@ -55,19 +55,36 @@ QStringList mutations(const QList<OutboxOp> &ops)
     return out;
 }
 
+/// A server that answers [answer] to every call with one of these titles, and runs the rest.
+auto stuckOn(const QStringList &titles, const HttpReply &answer)
+{
+    return [titles, answer](const QString &, const QJsonObject &args) {
+        return titles.contains(args[u"title"].toString()) ? std::optional<HttpReply>(answer) : std::nullopt;
+    };
+}
+
 } // namespace
 
 class SyncTest : public QObject {
     Q_OBJECT
 
 private slots:
-    void onlyAFunctionThatRanAndRefusedIsFinal()
+    void onlyARefusalWithAKnownCodeIsFinal()
     {
         const auto classify = [](int status, const QByteArray &body) { return ConvexRemote::classify({status, body, {}, {}}).kind; };
+        const auto refused = [&classify](const QByteArray &code) {
+            return classify(560, R"({"status":"error","errorMessage":"x","errorData":{"code":")" + code + R"(","message":"x"}})");
+        };
         using K = SendResult::Kind;
         QCOMPARE(classify(200, R"({"status":"success","value":{"id":"s1"}})"), K::Applied);
-        QCOMPARE(classify(560, R"({"status":"error","errorMessage":"Task not found"})"), K::Rejected);
-        QCOMPARE(classify(560, R"({"status":"error","errorMessage":"x","errorData":{"code":"unauthenticated"}})"), K::Unauthorized);
+        for (const char *code : {"invalid_argument", "not_found", "precondition_failed", "conflict", "forbidden"})
+            QVERIFY2(refused(code) == K::Rejected, code);
+        QCOMPARE(refused("unauthenticated"), K::Unauthorized);
+        // These ask to wait, and a code this version does not know may mean anything.
+        for (const char *code : {"agents_paused", "approval_required", "a_code_of_a_newer_server"})
+            QVERIFY2(refused(code) == K::Failed, code);
+        QCOMPARE(classify(200, R"({"status":"error","errorMessage":"[Request ID: 0a1b] Server Error"})"), K::Failed);
+        QCOMPARE(classify(560, R"({"status":"error","errorMessage":"Task not found"})"), K::Failed);
         QCOMPARE(classify(401, {}), K::Unauthorized);
         QCOMPARE(ConvexRemote::classify({502, {}, {}, {}}).message, u"HTTP 502"_s);
         QCOMPARE(ConvexRemote::classify({404, "<html>", {}, {}}).message, u"HTTP 404"_s);
@@ -456,6 +473,165 @@ private slots:
         QCOMPARE(w.local.repo.task(id)->note, u"agent note"_s);
         w.engine.round();
         QVERIFY(w.server.taskTitled(u"Mine"_s));
+    }
+
+    void aServerThatFailsWithoutACodeLosesNoChange()
+    {
+        World w;
+        TaskRepository &repo = w.local.repo;
+        const QString known = w.server.addElsewhere(u"Known"_s, u"2026-10-22"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        // The server is paused while the app runs: its token is still good, and every function fails.
+        w.server.breakdown = [](const QString &, const QJsonObject &) { return FakeServer::errorWithoutCode(); };
+        const TaskItem first = repo.add(u"First"_s, u"2026-10-22"_s, std::nullopt);
+        const TaskItem second = repo.add(u"Second"_s, std::nullopt, std::nullopt);
+        repo.setNote(known, u"Changed while it was paused"_s);
+        for (int round = 0; round < 3; ++round)
+            QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Offline);
+        QCOMPARE(mutations(repo.pendingOps()), (QStringList{Mutations::add, Mutations::add, Mutations::update}));
+        QVERIFY(repo.task(first.localId));
+        QVERIFY(repo.task(second.localId));
+        QCOMPARE(repo.task(known)->note, u"Changed while it was paused"_s);
+
+        w.server.breakdown = {};
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QCOMPARE(repo.pendingCount(), 0);
+        QStringList onServer;
+        for (const auto &task : w.server.allTasks())
+            onServer.append(task[u"title"].toString());
+        QCOMPARE(onServer, (QStringList{u"Known"_s, u"First"_s, u"Second"_s}));
+        QCOMPARE((*w.server.taskTitled(u"Known"_s))[u"note"].toString(), u"Changed while it was paused"_s);
+        QCOMPARE(repo.allTasks().size(), 3);
+    }
+
+    void aStuckChangeHoldsBackOnlyItsOwnTask_data()
+    {
+        QTest::addColumn<HttpReply>("answer");
+        QTest::newRow("an error without a code") << FakeServer::errorWithoutCode();
+        QTest::newRow("an HTTP error") << HttpReply{413, "too large", {}, {}};
+        QTest::newRow("no answer") << HttpReply::unreachable(u"OperationCanceledError"_s);
+    }
+
+    void aStuckChangeHoldsBackOnlyItsOwnTask()
+    {
+        QFETCH(HttpReply, answer);
+        World w;
+        TaskRepository &repo = w.local.repo;
+        const TaskItem stuck = repo.add(u"Stuck"_s, std::nullopt, std::nullopt);
+        repo.rename(stuck.localId, u"Stuck, renamed"_s);
+        const TaskItem fine = repo.add(u"Fine"_s, std::nullopt, std::nullopt);
+        repo.complete(fine.localId);
+        w.server.breakdown = stuckOn({u"Stuck"_s}, answer);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Offline);
+        QVERIFY(w.server.taskTitled(u"Fine"_s));
+        QCOMPARE((*w.server.taskTitled(u"Fine"_s))[u"status"].toString(), u"done"_s);
+        // Its own later change waits behind it: sent alone, it would name a task the server does not have.
+        QCOMPARE(mutations(repo.pendingOps()), (QStringList{Mutations::add, Mutations::update}));
+        QCOMPARE(repo.task(stuck.localId)->title, u"Stuck, renamed"_s);
+
+        w.server.breakdown = {};
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QVERIFY(w.server.taskTitled(u"Stuck, renamed"_s));
+        QCOMPARE(repo.pendingCount(), 0);
+    }
+
+    void everyChangeGetsItsTurnHoweverManyAreStuck()
+    {
+        World w;
+        const QStringList stuck{u"Stuck 1"_s, u"Stuck 2"_s, u"Stuck 3"_s, u"Stuck 4"_s};
+        for (const QString &title : stuck)
+            w.local.repo.add(title, std::nullopt, std::nullopt);
+        w.local.repo.add(u"Fine"_s, std::nullopt, std::nullopt);
+        w.server.breakdown = stuckOn(stuck, HttpReply::unreachable(u"OperationCanceledError"_s));
+        for (int round = 0; round <= stuck.size(); ++round)
+            QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Offline);
+        QVERIFY(w.server.taskTitled(u"Fine"_s));
+        QCOMPARE(w.local.repo.pendingCount(), stuck.size());
+    }
+
+    void anOutageCostsTwoTriesARoundNotOneForEachChange()
+    {
+        World w;
+        w.engine.round(); // It has a token from here on, so every try reaches for the function itself.
+        QStringList titles;
+        for (int n = 1; n <= 5; ++n) {
+            titles.append(u"Task %1"_s.arg(n));
+            w.local.repo.add(titles.last(), std::nullopt, std::nullopt);
+        }
+        w.server.requests.clear();
+        w.server.offline = true;
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Offline);
+        QVERIFY(w.server.mutationsSent().size() <= 2);
+        QCOMPARE(w.local.repo.pendingCount(), 5);
+        w.server.offline = false;
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QStringList onServer;
+        for (const auto &task : w.server.allTasks())
+            onServer.append(task[u"title"].toString());
+        QCOMPARE(onServer, titles);
+    }
+
+    void aStuckNowTaskNeitherHoldsBackTheNextOneNorTakesNowBack()
+    {
+        World w;
+        TaskRepository &repo = w.local.repo;
+        const QString next = w.server.addElsewhere(u"Next"_s);
+        w.engine.round();
+        const TaskItem stuck = repo.add(u"Stuck"_s, std::nullopt, std::nullopt);
+        repo.setNow(stuck.localId);
+        repo.setNow(next);
+        w.server.breakdown = stuckOn({u"Stuck"_s}, FakeServer::errorWithoutCode());
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Offline);
+        QVERIFY((*w.server.taskTitled(u"Next"_s))[u"isNow"].toBool());
+
+        w.server.breakdown = {};
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QVERIFY((*w.server.taskTitled(u"Next"_s))[u"isNow"].toBool());
+        const auto late = *w.server.taskTitled(u"Stuck"_s);
+        QVERIFY(!late[u"isNow"].toBool());
+        QCOMPARE(late[u"status"].toString(), u"doing"_s);
+        QVERIFY(repo.task(next)->isNow);
+        QVERIFY(!repo.task(stuck.localId)->isNow);
+        QCOMPARE(repo.task(stuck.localId)->status, TaskStatus::Doing);
+    }
+
+    void aStuckNoTaskIsNowDoesNotClearALaterOne()
+    {
+        World w;
+        TaskRepository &repo = w.local.repo;
+        const QString next = w.server.addElsewhere(u"Next"_s);
+        w.engine.round();
+        repo.clearNow();
+        repo.setNow(next);
+        w.server.breakdown = [](const QString &function, const QJsonObject &args) {
+            const bool clears = function == Mutations::setNow && args[u"taskId"].isNull();
+            return clears ? std::optional<HttpReply>(FakeServer::errorWithoutCode()) : std::nullopt;
+        };
+        w.engine.round();
+        w.server.breakdown = {};
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QCOMPARE(repo.pendingCount(), 0);
+        QVERIFY((*w.server.taskTitled(u"Next"_s))[u"isNow"].toBool());
+        QVERIFY(repo.task(next)->isNow);
+    }
+
+    void aLaterSettingWaitsForAStuckEarlierOne()
+    {
+        World w;
+        TaskRepository &repo = w.local.repo;
+        repo.setSummaryTime(u"06:00"_s);
+        repo.setSummaryTime(u"06:45"_s);
+        w.server.breakdown = [](const QString &, const QJsonObject &args) {
+            return args[u"summaryTime"].toString() == u"06:00" ? std::optional<HttpReply>(FakeServer::errorWithoutCode())
+                                                               : std::nullopt;
+        };
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Offline);
+        QCOMPARE(repo.pendingCount(), 2);
+        QCOMPARE(w.server.settings[u"summaryTime"].toString(), u"05:00"_s);
+        w.server.breakdown = {};
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QCOMPARE(w.server.settings[u"summaryTime"].toString(), u"06:45"_s);
+        QCOMPARE(repo.settings().summaryTime, u"06:45"_s);
     }
 
     void aRevokedDeviceStopsWithChangesKept()

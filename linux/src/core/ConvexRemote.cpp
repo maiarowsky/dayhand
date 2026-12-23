@@ -19,6 +19,15 @@ SendResult fromToken(const TokenResult &token)
     return SendResult::failed(token.reason);
 }
 
+/// The codes (`ErrorCode` in `backend/convex/lib/core.ts`) that turn a call down for good. `agents_paused` and
+/// `approval_required` are not among them: they ask to wait, and the same call may pass later.
+bool isFinal(const QString &code)
+{
+    static const QSet<QString> codes{u"invalid_argument"_s, u"not_found"_s, u"precondition_failed"_s, u"conflict"_s,
+                                     u"forbidden"_s};
+    return codes.contains(code);
+}
+
 SnapshotSource::Result feedError(const SendResult &result)
 {
     if (result.kind == SendResult::Kind::Unauthorized)
@@ -130,9 +139,13 @@ SendResult ConvexRemote::classify(const HttpReply &reply)
     if (status == u"success")
         return SendResult::applied(body[u"value"].isUndefined() ? QJsonValue(QJsonObject()) : body[u"value"]);
     if (status == u"error") {
-        if (RemoteJson::errorCode(body[u"errorData"]) == u"unauthenticated")
+        const QString code = RemoteJson::errorCode(body[u"errorData"]);
+        if (code == u"unauthenticated")
             return SendResult::unauthorized();
-        return SendResult::rejected(json::string(body[u"errorMessage"]).value_or(u"error"_s));
+        const QString message = json::string(body[u"errorMessage"]).value_or(u"error"_s);
+        // Without a code nothing was refused: the deployment is paused, the function ran out of time or an older
+        // server does not know an argument.
+        return isFinal(code) ? SendResult::rejected(message) : SendResult::failed(message);
     }
     return SendResult::failed(u"unexpected answer"_s);
 }
