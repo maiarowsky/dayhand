@@ -196,6 +196,9 @@ Since 0.3.0 the Mac shows agent work read-only and edits the notification settin
 - A settings change made without a server waits in the outbox and goes to the server the plan came from. On a Mac
   that never had a server it goes to the first one. Until a server has sent its settings, the time zone stays this
   Mac's at the moment of the change.
+- When the server was put back to an older copy of the same plan, the newer tasks on the Mac go to it again. The task
+  comes back, while a project created after the backup has to be created again. When the server has none of the two or
+  more tasks the Mac had from it, nothing is removed or sent again, and the status line says so.
 
 ## What is left for parity with the Android app
 

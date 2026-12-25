@@ -321,6 +321,10 @@
         <source>The server signed this computer out. Connect again with a new code; your tasks stay here.</source>
         <translation>Serwer wylogował ten komputer. Połącz ponownie nowym kodem; zadania zostają tutaj.</translation>
     </message>
+    <message>
+        <source>This server does not know this plan. Your tasks stay on this computer.</source>
+        <translation>Ten serwer nie zna tego planu. Twoje zadania zostają na tym komputerze.</translation>
+    </message>
     <message numerus="yes">
         <source>Offline: %n change(s) wait for the server.</source>
         <translation>

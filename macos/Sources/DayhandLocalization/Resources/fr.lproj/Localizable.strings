@@ -746,6 +746,8 @@
 	<string>Ce Mac</string>
 	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac. What reached %@ stays there.</key>
 	<string>Ce Mac contient le plan de %1$@. Se connecter à %2$@ le remplace par le plan de ce serveur et retire %3$@ de ce Mac. Ce qui est parvenu à %4$@ y reste.</string>
+	<key>This server does not know this plan. Your tasks stay on this Mac.</key>
+	<string>Ce serveur ne connaît pas ce plan. Vos tâches restent sur ce Mac.</string>
 	<key>This version</key>
 	<string>Cette version</string>
 	<key>Tick %@</key>

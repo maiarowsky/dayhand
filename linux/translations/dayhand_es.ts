@@ -312,6 +312,10 @@
         <source>The server signed this computer out. Connect again with a new code; your tasks stay here.</source>
         <translation>El servidor cerró la sesión de este ordenador. Vuelve a conectar con un código nuevo; tus tareas se quedan aquí.</translation>
     </message>
+    <message>
+        <source>This server does not know this plan. Your tasks stay on this computer.</source>
+        <translation>Este servidor no conoce este plan. Tus tareas se quedan en este ordenador.</translation>
+    </message>
     <message numerus="yes">
         <source>Offline: %n change(s) wait for the server.</source>
         <translation>

@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.helm.planner.data.local.HelmDatabase
 import dev.helm.planner.data.local.Mutations
 import dev.helm.planner.data.local.TaskStatus
+import dev.helm.planner.data.remote.RemoteJson
 import dev.helm.planner.sync.OutboxProcessor
 import dev.helm.planner.sync.RoomOutboxStore
 import kotlinx.coroutines.runBlocking
@@ -110,6 +111,59 @@ class ServerRollbackTest {
         assertEquals(listOf("Kept"), titles())
         assertEquals(listOf("Kept"), server.titles.sorted())
         assertNull(repository.planQuestion.value)
+    }
+
+    @Test fun aPurgedTaskStaysGoneWhenTheServerFirstDidNotSayWhetherItHasIt() = runBlocking {
+        server.make("Kept")
+        val gone = server.make("Trashed and purged while away")
+        receive()
+
+        now += 40L * DAY_MS
+        server.purge(gone)
+        server.trouble = { path, args ->
+            FakeBackend.SERVER_ERROR.takeIf { path == RemoteJson.QUERY_TASK && args["taskId"] == JsonPrimitive(gone) }
+        }
+        receive()
+        assertEquals(listOf("Kept", "Trashed and purged while away"), titles())
+
+        server.trouble = { _, _ -> null }
+        repeat(2) { sync() }
+        assertEquals(listOf("Kept"), titles())
+        assertEquals(listOf("Kept"), server.titles)
+    }
+
+    @Test fun theLastNowStaysWhenAnOlderNowTaskIsSentAgain() = runBlocking {
+        server.make("Last now")
+        val older = server.make("Older now")
+        receive()
+
+        repository.setNow(idOf("Older now"))
+        repository.setNow(idOf("Last now"))
+        server.purge(older)
+        // The snapshot comes before the outbox was sent.
+        receive()
+        repeat(2) { sync() }
+
+        assertEquals(JsonPrimitive(true), server.task("Last now")["isNow"])
+        assertEquals(JsonPrimitive(false), server.task("Older now")["isNow"])
+        assertEquals(JsonPrimitive("doing"), server.task("Older now")["status"])
+        assertTrue(db.outbox().all().isEmpty())
+    }
+
+    @Test fun noTaskIsNowAfterAnOlderNowTaskIsSentAgain() = runBlocking {
+        server.make("Before backup")
+        val older = server.make("Older now")
+        receive()
+
+        repository.setNow(idOf("Older now"))
+        repository.clearNow()
+        server.purge(older)
+        receive()
+        repeat(2) { sync() }
+
+        assertEquals(JsonPrimitive(false), server.task("Older now")["isNow"])
+        assertEquals(JsonPrimitive("doing"), server.task("Older now")["status"])
+        assertTrue(db.outbox().all().isEmpty())
     }
 
     @Test fun anEditMadeBeforeSendUnknownSurvivesAFailedSendAndTheFirstServersReturn() = runBlocking {

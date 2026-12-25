@@ -441,7 +441,8 @@ Convex subscription (app:listAll, app:listTrash, app:listProjects, app:getSettin
   server does not have leaves the phone only when it was already in the trash or when more than
   30 days (the trash retention window) have passed since the last snapshot. An active task missing
   within that window—for example after the server is restored to an older backup—stays on the phone
-  and is queued to be sent again, with any waiting edits kept in the queue behind it. A task the
+  and is queued to be sent again, with any waiting edits kept in the queue behind it. The task comes
+  back, while a project created after the backup has to be created again. A task the
   phone only sent and never saw in a snapshot goes to this server again the same way. Tasks never
   sent and tasks in the trash raise no question, and a server that does not say whether it has a
   task is asked again later.

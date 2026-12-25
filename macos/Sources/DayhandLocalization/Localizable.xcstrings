@@ -25267,6 +25267,60 @@
         }
       }
     },
+    "This server does not know this plan. Your tasks stay on this Mac." : {
+      "comment" : "Status line",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Server kennt diesen Plan nicht. Deine Aufgaben bleiben auf diesem Mac."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This server does not know this plan. Your tasks stay on this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servidor no conoce este plan. Tus tareas se quedan en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce serveur ne connaît pas ce plan. Vos tâches restent sur ce Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバーはこのプランを認識していません。タスクはこの Mac に残ります。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten serwer nie zna tego planu. Twoje zadania zostają na tym Macu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servidor não conhece este plano. Suas tarefas ficam neste Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此服务器不认识这份计划。你的任务仍保留在这台 Mac 上。"
+          }
+        }
+      }
+    },
     "This version" : {
       "comment" : "Settings → Updates row",
       "extractionState" : "manual",

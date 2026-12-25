@@ -22,6 +22,12 @@ suspend fun HelmDatabase.dropAssignment(op: OutboxOp, args: JsonObject) {
     else outbox().upsert(op.copy(argsJson = kept.toString()))
 }
 
+/** What remains of a queued `setNow` once a later one has moved "now" on: its task is in progress. */
+fun OutboxOp.withoutNow(): OutboxOp {
+    val status = "status" to JsonPrimitive(TaskStatus.DOING.wire)
+    return copy(mutation = Mutations.SET_STATUS, argsJson = JsonObject(Json.parseToJsonElement(argsJson).jsonObject + status).toString())
+}
+
 class RoomOutboxStore(private val db: HelmDatabase) : OutboxStore {
     override suspend fun next(skip: Set<Long>): OutboxOp? = db.outbox().next(skip)
     override suspend fun serverIdOf(taskLocalId: String): String? = db.tasks().byLocalId(taskLocalId)?.serverId
@@ -42,13 +48,7 @@ class RoomOutboxStore(private val db: HelmDatabase) : OutboxStore {
     private suspend fun dropEarlierNow(op: OutboxOp) = db.outbox().all()
         .filter { it.mutation == Mutations.SET_NOW && it.seq < op.seq }
         .forEach { earlier ->
-            if (earlier.taskLocalId == null) {
-                db.outbox().delete(earlier.seq)
-            } else {
-                val status = JsonPrimitive(TaskStatus.DOING.wire)
-                val args = JsonObject(Json.parseToJsonElement(earlier.argsJson).jsonObject + ("status" to status))
-                db.outbox().upsert(earlier.copy(mutation = Mutations.SET_STATUS, argsJson = args.toString()))
-            }
+            if (earlier.taskLocalId == null) db.outbox().delete(earlier.seq) else db.outbox().upsert(earlier.withoutNow())
         }
 
     /** What was queued with the new task (done, archived) goes too; changes made to it since are kept and sent. */

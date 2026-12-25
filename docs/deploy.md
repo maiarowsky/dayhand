@@ -205,8 +205,10 @@ To restore into the same deployment, from the same backend directory:
 npx convex import --env-file "<folder>/cloud/convex.env" --replace-all "<backup-file>.zip"
 ```
 
-This drops changes made since the export. For a local server, keep `dayhand server start` running
-and use `<folder>/local/convex.env` instead of `<folder>/cloud/convex.env` for both export and import.
+This drops changes made since the export. The apps send the newer tasks they still have again: the task
+comes back, while a project created after the backup has to be created again. For a local server, keep
+`dayhand server start` running and use `<folder>/local/convex.env` instead of
+`<folder>/cloud/convex.env` for both export and import.
 
 Into a new deployment, keep the same `DAYHAND_JWT_ISSUER` (from `server.json`),
 or the restored tasks belong to a user nobody signs in as: with a new `DAYHAND_SERVER_CONFIG_DIR`,

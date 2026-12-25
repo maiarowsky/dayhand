@@ -19,7 +19,8 @@ DrainResult OutboxProcessor::drain()
 {
     QSet<qint64> failed;
     bool afterFailure = false;
-    for (int sent = 0; sent < maxOps; ++sent) {
+    int decided = 0;
+    while (decided < maxOps) {
         const auto op = next(failed, afterFailure);
         if (!op)
             return failed.isEmpty() ? DrainResult::Done : DrainResult::RetryLater;
@@ -27,12 +28,14 @@ DrainResult OutboxProcessor::drain()
         if (!args) {
             // "task never reached the server": its add was refused or lost for good.
             store.reject(*op);
+            ++decided;
             continue;
         }
         const SendResult result = sender.send(op->mutation, *args);
         switch (result.kind) {
         case SendResult::Kind::Applied:
             store.acknowledge(*op, result.value);
+            ++decided;
             break;
         case SendResult::Kind::Rejected:
             if (op->taskLocalId && op->mutation != Mutations::add && RemoteJson::isTaskNotFound(result.message)) {
@@ -42,6 +45,7 @@ DrainResult OutboxProcessor::drain()
                 continue;
             }
             store.reject(*op);
+            ++decided;
             break;
         case SendResult::Kind::Unauthorized:
             store.recordFailure(*op, u"unauthorized"_s);
@@ -124,8 +128,10 @@ SyncStatus SyncEngine::round()
                 return {SyncStatus::Kind::SignedOut, 0, {}};
             if (!read.snapshot)
                 return {SyncStatus::Kind::Offline, 0, read.reason};
-            const bool requeued = repository.applySnapshot(*read.snapshot);
-            if (requeued && pass == 0)
+            const TaskRepository::SnapshotResult applied = repository.applySnapshot(*read.snapshot);
+            if (applied == TaskRepository::SnapshotResult::PlanUnknown)
+                return {SyncStatus::Kind::Offline, 0, unknownPlan};
+            if (applied == TaskRepository::SnapshotResult::Requeued && pass == 0)
                 continue;
             if (drained == DrainResult::RetryLater) {
                 if (const auto waiting = repository.next()) {

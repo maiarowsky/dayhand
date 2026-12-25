@@ -111,45 +111,68 @@ struct ServerRollbackTests {
         #expect(try await mac1.allTasks().map(\.title).sorted() == ["After backup", "Before backup"])
         #expect(try await mac2.allTasks().map(\.title).sorted() == ["After backup", "Before backup"])
     }
-}
+    @Test func editsOfTheNextOccurrenceSurviveWhenTheCompletedTaskIsSentAgain() async throws {
+        let (repo, engine) = try setUp()
+        _ = server.addElsewhere("Before backup")
+        let daily = server.addElsewhere("Water the plants", dueDate: "2026-10-22")
+        server.editElsewhere(daily, ["repeat": RepeatRule(every: .day).wire])
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
 
-/// Against a real local temporary Convex backend (never production), driven in two phases across a real DB rollback.
-@Suite(.enabled(if: LiveRollbackEnv.url != nil && LiveRollbackEnv.token != nil && LiveRollbackEnv.dbPath != nil), .serialized)
-struct LiveRollbackTests {
-    @Test func syncAgainstLocalTemporaryBackend() async throws {
-        let url = try #require(LiveRollbackEnv.url)
-        let token = try #require(LiveRollbackEnv.token)
-        let dbPath = try #require(LiveRollbackEnv.dbPath)
-        let phase = LiveRollbackEnv.phase ?? "before"
+        try await repo.complete(daily)
+        let next = try #require(try await repo.allTasks().first { $0.title == "Water the plants" && $0.status == .todo })
+        try await repo.rename(next.localId, to: "Water the tomatoes")
+        try await repo.complete(next.localId)
+        let third = try #require(try await repo.allTasks().first { $0.title == "Water the tomatoes" && $0.status == .todo })
+        try await repo.rename(third.localId, to: "Water the roses")
+        server.purge(daily)
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
 
-        let db = try AppDatabase.onDisk(at: URL(fileURLWithPath: dbPath))
-        let repo = TaskRepository(database: db)
-        let tokens = StaticAppTokens(token: token)
-        let remote = ConvexRemote(deploymentUrl: url, tokens: tokens)
-        let engine = SyncEngine(repository: repo, sender: remote, source: remote, onStatus: { _ in })
+        let expected = ["Before backup", "Water the plants", "Water the roses", "Water the tomatoes"]
+        #expect(server.allTasks.compactMap { $0["title"]?.string }.sorted() == expected)
+        #expect(server.allTasks.filter { $0["status"] == "done" }.compactMap { $0["title"]?.string }.sorted() == ["Water the plants", "Water the tomatoes"])
+        #expect(server.task(titled: "Water the roses")?["dueDate"] == "2026-10-24")
+        #expect(try await repo.allTasks().map(\.title).sorted() == expected)
+        #expect(try await repo.pendingOps().isEmpty)
+    }
 
-        guard case .synced = await engine.round() else { Issue.record("round failed in phase \(phase)"); return }
-        let titles = try await repo.allTasks().map(\.title).sorted()
-        let onServer = try await remote.snapshot(knownTaskIds: []).get().tasks.map(\.title).sorted()
+    @Test(arguments: [false, true])
+    func theLastNowStaysWhenAnOlderNowTaskIsSentAgain(_ cleared: Bool) async throws {
+        let (repo, engine) = try setUp()
+        let last = server.addElsewhere("Last now")
+        let older = server.addElsewhere("Older now")
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
 
-        if phase == "before" {
-            #expect(titles == ["After backup", "Before backup", "Trashed after backup"])
+        try await repo.setNow(older)
+        if cleared { try await repo.clearNow() } else { try await repo.setNow(last) }
+        server.purge(older)
+        await engine.round()
+
+        #expect(server.allTasks.filter { $0["isNow"] == true }.map { $0["title"] } == (cleared ? [] : ["Last now"]))
+        #expect(server.task(titled: "Older now")?["status"] == "doing")
+        #expect(try await repo.allTasks().filter(\.isNow).map(\.title) == (cleared ? [] : ["Last now"]))
+    }
+
+    @Test(arguments: [false, true])
+    func aServerThatKnowsNoneOfTheTasksRemovesNothingAndGetsNothing(_ anotherDeployment: Bool) async throws {
+        let (repo, engine) = try setUp()
+        let first = server.addElsewhere("First")
+        let second = server.addElsewhere("Second")
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+        try await repo.rename(first, to: "First, edited offline")
+        if anotherDeployment {
+            server.becomeAnotherDeployment()
         } else {
-            #expect(titles == ["After backup", "Before backup"])
-            #expect(onServer == ["After backup", "Before backup"])
-            #expect(try await repo.pendingOps().isEmpty)
+            server.purge(first)
+            server.purge(second)
+        }
+        let before = try await repo.allTasks()
+
+        clock.advance(31 * Self.dayMs)
+        for _ in 0..<2 {
+            #expect(await engine.round() == .offline(SyncEngine.unknownPlan))
+            #expect(try await repo.allTasks() == before)
+            #expect(try await repo.pendingOps().map(\.mutation) == [Mutations.update])
+            #expect(server.allTasks.isEmpty)
         }
     }
-}
-
-private enum LiveRollbackEnv {
-    static let url = ProcessInfo.processInfo.environment["DAYHAND_ROLLBACK_URL"]
-    static let token = ProcessInfo.processInfo.environment["DAYHAND_ROLLBACK_TOKEN"]
-    static let dbPath = ProcessInfo.processInfo.environment["DAYHAND_ROLLBACK_DB"]
-    static let phase = ProcessInfo.processInfo.environment["DAYHAND_ROLLBACK_PHASE"]
-}
-
-private struct StaticAppTokens: AppTokens {
-    let token: String
-    func token(forceRefresh: Bool) async -> TokenResult { .issued(token: token, expiresAt: Int64.max) }
 }

@@ -30,6 +30,14 @@ struct InvalidChange : std::runtime_error {
  */
 class TaskRepository {
 public:
+    enum class SnapshotResult {
+        Applied,
+        /// Applied, and missing active tasks were re-queued to be sent again.
+        Requeued,
+        /// The server has none of the tasks this computer had from a server: nothing was written.
+        PlanUnknown,
+    };
+
     struct Hooks {
         std::function<qint64()> clock;
         std::function<QString()> newId;
@@ -86,8 +94,7 @@ public:
     // Server snapshots
     /// Writes a server snapshot into the database, keeping task and settings fields with pending changes.
     void apply(const Snapshot &snapshot) { applySnapshot(snapshot); }
-    /// Writes a server snapshot and returns true when missing active tasks were re-queued to be sent again.
-    bool applySnapshot(const Snapshot &snapshot);
+    SnapshotResult applySnapshot(const Snapshot &snapshot);
     /// Forgets every task and waiting change (pairing with another account).
     void eraseAll() { db.eraseAll(); }
 
@@ -111,6 +118,8 @@ private:
     void overtakeNow(qint64 seq);
     OutboxOp makeOp(const QString &mutation, const std::optional<QString> &taskLocalId, QJsonObject args, qint64 now,
                     const std::optional<QString> &clientId = std::nullopt);
+    /// Re-queues tasks confirmed missing on the server without any trace of deletion. Their `add` goes before every
+    /// waiting change, and the waiting changes keep their order among all tasks, so the last "now" stays the last.
     void sendAgain(const QList<TaskItem> &missing, const QList<TaskItem> &allTasks, qint64 now);
     void changed();
 

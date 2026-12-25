@@ -331,11 +331,13 @@ void TaskRepository::updateSettings(const QJsonObject &patch)
     changed();
 }
 
-bool TaskRepository::applySnapshot(const Snapshot &snapshot)
+TaskRepository::SnapshotResult TaskRepository::applySnapshot(const Snapshot &snapshot)
 {
     const qint64 now = hooks.clock();
-    bool requeued = false;
     Transaction transaction(db);
+    const QList<TaskItem> allLocal = db.tasks();
+    if (snapshot.lacksPlanOf(allLocal))
+        return SnapshotResult::PlanUnknown;
     std::optional<qint64> lastSnapshot;
     if (const auto stored = db.meta(lastSnapshotKey)) {
         bool ok = false;
@@ -344,20 +346,9 @@ bool TaskRepository::applySnapshot(const Snapshot &snapshot)
             lastSnapshot = value;
     }
     const bool withinTrashWindow = !lastSnapshot || (now - *lastSnapshot < trashRetentionMs);
-    const QList<TaskItem> allLocal = db.tasks();
-    QSet<QString> listed;
-    for (const RemoteTask &r : snapshot.tasks) {
-        listed.insert(r.id);
-        if (r.clientId)
-            listed.insert(*r.clientId);
-    }
     QStringList toDelete;
     QList<TaskItem> toResend;
-    for (const TaskItem &task : allLocal) {
-        if (!task.serverId || !snapshot.unknownTaskIds.contains(*task.serverId))
-            continue;
-        if (listed.contains(*task.serverId) || (task.clientId && listed.contains(*task.clientId)))
-            continue;
+    for (const TaskItem &task : snapshot.missingFrom(allLocal)) {
         if (task.inTrash() || (task.serverUpdatedAt && !withinTrashWindow))
             toDelete.append(task.localId);
         else
@@ -367,10 +358,8 @@ bool TaskRepository::applySnapshot(const Snapshot &snapshot)
         db.removeOpsOf(localId);
         db.removeTask(localId);
     }
-    if (!toResend.isEmpty()) {
+    if (!toResend.isEmpty())
         sendAgain(toResend, allLocal, now);
-        requeued = true;
-    }
     const QList<OutboxOp> pending = db.pendingOps();
     const MergePlan plan = SnapshotMerger::merge(db.tasks(), pending, snapshot.tasks, now);
     // Deletes first: a task purged on the server frees its serverId before another row could take it.
@@ -382,9 +371,10 @@ bool TaskRepository::applySnapshot(const Snapshot &snapshot)
     db.setMeta(settingsKey, json::encode(RemoteJson::settingsJson(merged).toObject()));
     db.setMeta(lastSnapshotKey, QString::number(now));
     transaction.commit();
-    if (requeued)
-        changed();
-    return requeued;
+    if (toResend.isEmpty())
+        return SnapshotResult::Applied;
+    changed();
+    return SnapshotResult::Requeued;
 }
 
 void TaskRepository::sendAgain(const QList<TaskItem> &missing, const QList<TaskItem> &allTasks, qint64 now)
@@ -395,9 +385,13 @@ void TaskRepository::sendAgain(const QList<TaskItem> &missing, const QList<TaskI
         if (op.mutation == Mutations::complete && op.taskLocalId)
             completing.insert(*op.taskLocalId);
     }
+    QList<OutboxOp> queue;
+    QList<OutboxOp> after;
+    QSet<QString> resent;
     for (const TaskItem &task : missing) {
         if (!task.serverId)
             continue;
+        resent.insert(task.localId);
         const QString formerId = *task.serverId;
         QList<OutboxOp> following;
         for (const OutboxOp &op : allOutbox) {
@@ -416,15 +410,13 @@ void TaskRepository::sendAgain(const QList<TaskItem> &missing, const QList<TaskI
         sent.isNow = false;
         if (sent.status == TaskStatus::Done && !nextIsDue)
             sent.repeat.reset();
-        db.removeOpsOf(task.localId);
         db.save(sent);
 
         const bool done = sent.status == TaskStatus::Done;
         TaskItem addTask = sent;
         if (done)
             addTask.status = TaskStatus::Todo;
-        OutboxOp addOp = makeOp(Mutations::add, sent.localId, resendAddArgs(addTask), now, sent.clientId);
-        db.insert(addOp);
+        queue.append(makeOp(Mutations::add, sent.localId, resendAddArgs(addTask), now, sent.clientId));
 
         QString lastStatusMutation;
         QString lastArchiveMutation;
@@ -437,25 +429,27 @@ void TaskRepository::sendAgain(const QList<TaskItem> &missing, const QList<TaskI
             if (op.mutation == Mutations::softDelete || op.mutation == Mutations::restore)
                 lastTrashMutation = op.mutation;
         }
-        if (done && lastStatusMutation != Mutations::complete) {
-            OutboxOp completeOp = makeOp(Mutations::complete, sent.localId, {}, now);
-            db.insert(completeOp);
-        }
-        for (OutboxOp kept : following) {
-            kept.seq = 0;
+        if (done && lastStatusMutation != Mutations::complete)
+            queue.append(makeOp(Mutations::complete, sent.localId, {}, now));
+        if (sent.archivedAt && lastArchiveMutation != Mutations::archive)
+            after.append(makeOp(Mutations::archive, sent.localId, {}, now));
+        if (sent.inTrash() && lastTrashMutation != Mutations::softDelete)
+            after.append(makeOp(Mutations::softDelete, sent.localId, {}, now));
+    }
+    for (OutboxOp kept : allOutbox) {
+        db.removeOp(kept.seq);
+        if (kept.taskLocalId && resent.contains(*kept.taskLocalId)) {
+            if (kept.mutation == Mutations::add)
+                continue;
             kept.attempts = 0;
             kept.lastError.reset();
-            db.insert(kept);
         }
-        if (sent.archivedAt && lastArchiveMutation != Mutations::archive) {
-            OutboxOp archiveOp = makeOp(Mutations::archive, sent.localId, {}, now);
-            db.insert(archiveOp);
-        }
-        if (sent.inTrash() && lastTrashMutation != Mutations::softDelete) {
-            OutboxOp trashOp = makeOp(Mutations::softDelete, sent.localId, {}, now);
-            db.insert(trashOp);
-        }
+        queue.append(kept);
     }
+    for (OutboxOp &op : queue)
+        db.insert(op);
+    for (OutboxOp &op : after)
+        db.insert(op);
 }
 
 std::optional<QString> TaskRepository::serverIdOf(const QString &taskLocalId) const

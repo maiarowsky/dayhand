@@ -41,8 +41,15 @@ struct RemoteTask {
 struct Snapshot {
     QList<RemoteTask> tasks;
     ReminderSettings settings;
-    /// Server ids of known local tasks that `app:getTask` confirmed this server does not have (`not_found`).
+    /// Server ids of known local tasks that `app:getTask` confirmed this server does not have (`not_found`, or an id of
+    /// another deployment).
     QSet<QString> unknownTaskIds{};
+
+    /// The tasks of [local] this server does not have, under their id or their client id.
+    QList<TaskItem> missingFrom(const QList<TaskItem> &local) const;
+    /// Whether this server has none of the two or more tasks [local] had from a server: it was emptied or replaced, so
+    /// its answers say nothing about them. The trash empties itself, so tasks in it alone are no sign of that.
+    bool lacksPlanOf(const QList<TaskItem> &local) const;
 };
 
 /// What the server did with one mutation or query.
@@ -89,7 +96,8 @@ QJsonValue settingsJson(const ReminderSettings &settings);
 Snapshot snapshot(const QJsonValue &active, const QJsonValue &trash, const QJsonValue &settings);
 /// The `{code}` a ConvexError carries in its data, e.g. `unauthenticated`.
 QString errorCode(const QJsonValue &data);
-/// The server refused a task call because it has no such task (`loadTask` in `convex/lib/core.ts`).
+/// The server refused a task call because it has no such task, or the id is one of another deployment (`loadTask` in
+/// `convex/lib/core.ts`).
 bool isTaskNotFound(const QString &message);
 
 } // namespace RemoteJson

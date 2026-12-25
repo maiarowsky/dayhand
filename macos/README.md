@@ -215,7 +215,10 @@ immediately, even in the background. Project calls remain serialized with rounds
 Each round retains all four snapshot queries. Trash is part of the complete task set: a known task confirmed
 missing (`not_found` on `app:getTask`) leaves the Mac only when it was already in the trash or when more than
 30 days have passed since the last snapshot; an active task missing within that window (for example after a server
-rollback) stays on the Mac and is queued to be sent again, with any waiting edits kept behind it. Projects supply
+rollback) stays on the Mac and is queued to be sent again, with any waiting edits kept behind it. The task comes back,
+while a project created after the backup has to be created again. When the server has none of the two or more tasks the
+Mac had from a server (it was emptied or replaced), nothing is removed or sent again, and the status line says that this
+server does not know this plan. Projects supply
 membership and server capability; settings supply the timezone and notification rules and repair rejected settings
 edits. Reusing stale settings after draining the outbox could undo an accepted
 edit. These reads are not visibility-only data. A quiescent first hour takes 17 rounds / 68 snapshot queries,

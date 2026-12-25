@@ -340,25 +340,23 @@ public final class TaskRepository: Sendable {
     }
 
     /// Applies [snapshot] and also reports whether missing active tasks were re-queued to be sent again after a
-    /// server rollback within the 30-day trash window.
-    func applySnapshot(_ snapshot: Snapshot) async throws -> (changed: Bool, requeued: Bool) {
+    /// server rollback within the 30-day trash window. With [planUnknown] the server has none of the tasks this Mac
+    /// had from a server, and nothing was written.
+    func applySnapshot(_ snapshot: Snapshot) async throws -> (changed: Bool, requeued: Bool, planUnknown: Bool) {
         let now = clock()
         let zone = localTimezone()
-        let result = try await writer.write { db -> (changed: Bool, requeued: Bool) in
+        let result = try await writer.write { db -> (changed: Bool, requeued: Bool, planUnknown: Bool) in
+            if snapshot.lacksPlan(of: try TaskItem.fetchAll(db)) { return (false, false, true) }
             let previousProjects = try Self.allProjects(db)
             let previousSupport = try Meta.projectSupport(db)
             let projects = try ProjectSync.apply(db, snapshot.projects)
             let lastSnapshot = try Meta.lastSnapshotAt(db)
             let withinTrashWindow = lastSnapshot.map { now - $0 < Self.trashRetentionMs } ?? true
             let allLocal = try TaskItem.fetchAll(db)
-            let listed = Set(snapshot.tasks.flatMap { [$0.id, $0.clientId].compactMap { $0 } })
             var toDelete: [String] = []
             var toResend: [TaskItem] = []
-            for task in allLocal {
-                guard let serverId = task.serverId, snapshot.unknownTaskIds.contains(serverId),
-                      !listed.contains(serverId), task.clientId.map(listed.contains) != true else { continue }
-                let cameFromServer = task.serverUpdatedAt != nil || task.ref != nil
-                if task.inTrash || (cameFromServer && !withinTrashWindow) {
+            for task in snapshot.missing(from: allLocal) {
+                if task.inTrash || (task.cameFromServer && !withinTrashWindow) {
                     toDelete.append(task.localId)
                 } else {
                     toResend.append(task)
@@ -385,18 +383,21 @@ public final class TaskRepository: Sendable {
             try Meta.writeLastSnapshotAt(db, now)
             let projectsChanged = try previousProjects != Self.allProjects(db) || previousSupport != Meta.projectSupport(db)
             let changed = !toDelete.isEmpty || !toResend.isEmpty || !plan.upserts.isEmpty || !plan.deletes.isEmpty || settings != mine || projectsChanged
-            return (changed, !toResend.isEmpty)
+            return (changed, !toResend.isEmpty, false)
         }
         if result.requeued { onOutboxChanged() }
         return result
     }
 
-    /// Re-queues tasks confirmed missing on the server without any trace of deletion, keeping waiting user edits
-    /// behind the re-sent task.
+    /// Re-queues tasks confirmed missing on the server without any trace of deletion. Their `add` goes before every
+    /// waiting change, and the waiting changes keep their order among all tasks: a next occurrence stays behind the
+    /// completion that makes it, and the last "now" stays the last.
     private func sendAgain(_ db: Database, _ missing: [TaskItem], allTasks: [TaskItem], now: Int64, preserveProjects: Bool) throws {
         let allOutbox = try OutboxOp.order(Column("seq")).fetchAll(db)
         let completing = Set(allOutbox.filter { $0.mutation == Mutations.complete }.compactMap(\.taskLocalId))
         let activeProjects = Set(try Project.fetchAll(db).filter { $0.serverId != nil && !$0.isArchived }.map(\.localId))
+        var before: [OutboxOp] = []
+        var after: [OutboxOp] = []
         for task in missing {
             guard let formerId = task.serverId else { continue }
             let following = allOutbox.filter { $0.taskLocalId == task.localId && $0.mutation != Mutations.add }
@@ -416,35 +417,32 @@ public final class TaskRepository: Sendable {
             sent.claimExpiresAt = nil
             sent.ref = nil
             sent.dependsOn = []
-            _ = try OutboxOp.filter(Column("taskLocalId") == task.localId).deleteAll(db)
             try sent.save(db)
             let done = sent.status == .done
             var addTask = sent
             if done { addTask.status = .todo }
-            var add = makeOp(Mutations.add, sent.localId, Self.resendAddArgs(addTask), now: now, clientId: sent.clientId)
-            try add.insert(db)
+            before.append(makeOp(Mutations.add, sent.localId, Self.resendAddArgs(addTask), now: now, clientId: sent.clientId))
             let completesLater = following.last { $0.mutation == Mutations.complete || $0.mutation == Mutations.setStatus }?.mutation == Mutations.complete
-            if done && !completesLater {
-                var complete = makeOp(Mutations.complete, sent.localId, [:], now: now)
-                try complete.insert(db)
-            }
+            if done && !completesLater { before.append(makeOp(Mutations.complete, sent.localId, [:], now: now)) }
             let archivesLater = following.last { $0.mutation == Mutations.archive || $0.mutation == Mutations.restore }?.mutation == Mutations.archive
             let trashesLater = following.last { $0.mutation == Mutations.softDelete || $0.mutation == Mutations.restore }?.mutation == Mutations.softDelete
-            for op in following {
-                var kept = op
-                kept.seq = nil
-                kept.attempts = 0
-                kept.lastError = nil
-                try kept.insert(db)
-            }
-            if sent.archivedAt != nil && !archivesLater {
-                var archive = makeOp(Mutations.archive, sent.localId, [:], now: now)
-                try archive.insert(db)
-            }
-            if sent.inTrash && !trashesLater {
-                var trash = makeOp(Mutations.softDelete, sent.localId, [:], now: now)
-                try trash.insert(db)
-            }
+            if sent.archivedAt != nil && !archivesLater { after.append(makeOp(Mutations.archive, sent.localId, [:], now: now)) }
+            if sent.inTrash && !trashesLater { after.append(makeOp(Mutations.softDelete, sent.localId, [:], now: now)) }
+        }
+        let resent = Set(missing.map(\.localId))
+        let kept = allOutbox.compactMap { op -> OutboxOp? in
+            guard let localId = op.taskLocalId, resent.contains(localId) else { return op }
+            guard op.mutation != Mutations.add else { return nil }
+            var fresh = op
+            fresh.attempts = 0
+            fresh.lastError = nil
+            return fresh
+        }
+        _ = try OutboxOp.deleteAll(db)
+        for op in before + kept + after {
+            var queued = op
+            queued.seq = nil
+            try queued.insert(db)
         }
     }
 

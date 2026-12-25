@@ -17,8 +17,9 @@ enum class DrainResult { Done, MoreLeft, RetryLater, Unauthorized };
  * Sends the outbox in order, one change at a time. A change leaves the queue only when the server applied it or
  * refused it for good. One that fails stays, and only what came later for the same task (or the settings) waits
  * behind it, so a stuck change never holds back the rest. Two failures in a row are the server's trouble, not the
- * change's, and end the run. Resending after a lost answer is safe because every change carries the `clientId` the
- * backend deduplicates on.
+ * change's, and end the run. Only changes that left the queue count towards [maxOps], so a run that ends with
+ * [DrainResult::MoreLeft] always got further. Resending after a lost answer is safe because every change carries the
+ * `clientId` the backend deduplicates on.
  */
 class OutboxProcessor {
 public:
@@ -66,6 +67,9 @@ struct SyncStatus {
  */
 class SyncEngine {
 public:
+    /// The server answers but has none of the tasks this computer had from a server: nothing is removed or sent again.
+    static inline const QString unknownPlan = QStringLiteral("unknown plan");
+
     SyncEngine(TaskRepository &repository, MutationSender &sender, SnapshotSource &source,
                std::function<qint64()> clock);
 

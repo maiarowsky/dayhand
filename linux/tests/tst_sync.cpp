@@ -2,6 +2,7 @@
 // SyncTests (ConvexRemoteTests, RepositoryTests, SyncEngineTests), case for case where the Linux app has the action.
 #include "ConvexRemote.h"
 #include "FakeServer.h"
+#include "Formatting.h"
 #include "Json.h"
 #include "SyncEngine.h"
 #include "SyncWorker.h"
@@ -735,7 +736,7 @@ private slots:
         QVERIFY(!w.local.repo.task(id));
     }
 
-    void tasksOfAnotherDeploymentLeaveAndSyncGoesOn()
+    void theOnlyTaskOfAnotherDeploymentIsSentToThisOneAndSyncGoesOn()
     {
         World w;
         const QString id = w.server.addElsewhere(u"From the old server"_s, u"2026-10-22"_s);
@@ -744,8 +745,98 @@ private slots:
         w.server.becomeAnotherDeployment();
         const QString kept = w.server.addElsewhere(u"From the new server"_s, u"2026-10-22"_s);
         QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
-        QVERIFY(!w.local.repo.task(id));
+        QVERIFY(w.local.repo.task(id));
+        QVERIFY(w.server.taskTitled(u"From the old server"_s));
         QVERIFY(w.local.repo.task(kept));
+    }
+
+    void aServerThatKnowsNoneOfTheTasksRemovesNothingAndGetsNothing_data()
+    {
+        QTest::addColumn<bool>("anotherDeployment");
+        QTest::newRow("emptied") << false;
+        QTest::newRow("another deployment") << true;
+    }
+
+    void aServerThatKnowsNoneOfTheTasksRemovesNothingAndGetsNothing()
+    {
+        QFETCH(const bool, anotherDeployment);
+        World w;
+        const QString first = w.server.addElsewhere(u"First"_s);
+        const QString second = w.server.addElsewhere(u"Second"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        w.local.repo.rename(first, u"First, edited offline"_s);
+        if (anotherDeployment) {
+            w.server.becomeAnotherDeployment();
+        } else {
+            w.server.purge(first);
+            w.server.purge(second);
+        }
+        const QList<TaskItem> before = w.local.repo.allTasks();
+
+        w.local.clock += 31LL * 24 * 60 * 60 * 1000;
+        for (int round = 0; round < 2; ++round) {
+            const SyncStatus status = w.engine.round();
+            QCOMPARE(status.kind, SyncStatus::Kind::Offline);
+            QCOMPARE(*Formatting::status(status, 1, false),
+                     u"This server does not know this plan. Your tasks stay on this computer."_s);
+            QCOMPARE(w.local.repo.allTasks(), before);
+            QCOMPARE(mutations(w.local.repo.pendingOps()), QStringList{Mutations::update});
+            QVERIFY(w.server.allTasks().isEmpty());
+        }
+    }
+
+    void theLastNowStaysWhenAnOlderNowTaskIsSentAgain_data()
+    {
+        QTest::addColumn<bool>("cleared");
+        QTest::newRow("another task") << false;
+        QTest::newRow("no task") << true;
+    }
+
+    void theLastNowStaysWhenAnOlderNowTaskIsSentAgain()
+    {
+        QFETCH(const bool, cleared);
+        World w;
+        TaskRepository &repo = w.local.repo;
+        const QString last = w.server.addElsewhere(u"Last now"_s);
+        const QString older = w.server.addElsewhere(u"Older now"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        repo.setNow(older);
+        if (cleared)
+            repo.clearNow();
+        else
+            repo.setNow(last);
+        w.server.purge(older);
+        // The snapshot comes before the outbox was sent.
+        const SnapshotSource::Result read = w.remote.snapshot({last, older});
+        QVERIFY(read.snapshot);
+        QCOMPARE(repo.applySnapshot(*read.snapshot), TaskRepository::SnapshotResult::Requeued);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+
+        QCOMPARE((*w.server.taskTitled(u"Last now"_s))[u"isNow"].toBool(), !cleared);
+        QVERIFY(!(*w.server.taskTitled(u"Older now"_s))[u"isNow"].toBool());
+        QCOMPARE((*w.server.taskTitled(u"Older now"_s))[u"status"].toString(), u"doing"_s);
+        QCOMPARE(repo.pendingCount(), 0);
+    }
+
+    void moreMissingTasksThanOneRunSendsStillReturnToTheServer()
+    {
+        World w;
+        w.server.addElsewhere(u"Before backup"_s);
+        QStringList added;
+        for (int i = 0; i <= OutboxProcessor::maxOpsPerRun; ++i)
+            added.append(w.server.addElsewhere(u"After backup %1"_s.arg(i)));
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        for (const QString &id : added) {
+            w.local.repo.setNote(id, u"Edited offline"_s);
+            w.server.purge(id);
+        }
+
+        OutboxProcessor processor(w.local.repo, w.remote);
+        QCOMPARE(processor.drain(), DrainResult::RetryLater);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QCOMPARE(w.server.allTasks().size(), added.size() + 1);
+        QCOMPARE((*w.server.taskTitled(u"After backup 200"_s))[u"note"].toString(), u"Edited offline"_s);
+        QCOMPARE(w.local.repo.pendingCount(), 0);
     }
 
     void aTaskAddedAfterTheBackupSurvivesARollbackAndReturnsToTheServer()

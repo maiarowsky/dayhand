@@ -24,6 +24,8 @@ public actor SyncEngine {
     @usableFromInline static let clockOrigin = ContinuousClock.now
     /// The failure of a request that never left the Mac (no network), the only one retried sooner.
     static let noNetwork = PairingAPI.reason(URLError(.notConnectedToInternet))
+    /// The server answers but has none of the tasks this Mac had from a server: nothing is removed or sent again.
+    public static let unknownPlan = "unknown plan"
 
     let repository: TaskRepository
     let sender: MutationSender
@@ -193,7 +195,8 @@ public actor SyncEngine {
                 let knownTaskIds = try await repository.allTasks().compactMap(\.serverId)
                 switch await source.snapshot(knownTaskIds: knownTaskIds) {
                 case .success(let snapshot):
-                    let (changed, requeued) = try await repository.applySnapshot(snapshot)
+                    let (changed, requeued, planUnknown) = try await repository.applySnapshot(snapshot)
+                    if planUnknown { return (.offline(Self.unknownPlan), anyChanged) }
                     anyChanged = anyChanged || changed
                     if requeued && pass == 0 { continue }
                     if drained == .retryLater, let waiting = try await repository.next() {

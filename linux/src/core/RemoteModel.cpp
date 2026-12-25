@@ -8,6 +8,42 @@
 
 using namespace Qt::StringLiterals;
 
+namespace dayhand {
+
+QList<TaskItem> Snapshot::missingFrom(const QList<TaskItem> &local) const
+{
+    QSet<QString> listed;
+    for (const RemoteTask &r : tasks) {
+        listed.insert(r.id);
+        if (r.clientId)
+            listed.insert(*r.clientId);
+    }
+    QList<TaskItem> out;
+    for (const TaskItem &task : local) {
+        if (!task.serverId || !unknownTaskIds.contains(*task.serverId))
+            continue;
+        if (!listed.contains(*task.serverId) && !(task.clientId && listed.contains(*task.clientId)))
+            out.append(task);
+    }
+    return out;
+}
+
+bool Snapshot::lacksPlanOf(const QList<TaskItem> &local) const
+{
+    QList<TaskItem> known;
+    bool anyActive = false;
+    for (const TaskItem &task : local) {
+        // A task this computer only sent is no sign of the plan: any server takes a new one.
+        if (!task.serverId || !task.serverUpdatedAt)
+            continue;
+        known.append(task);
+        anyActive = anyActive || !task.inTrash();
+    }
+    return known.size() > 1 && anyActive && missingFrom(known).size() == known.size();
+}
+
+} // namespace dayhand
+
 namespace dayhand::RemoteJson {
 
 namespace {
@@ -101,7 +137,8 @@ QString errorCode(const QJsonValue &data)
 
 bool isTaskNotFound(const QString &message)
 {
-    return message == u"Task not found"_s || (message.contains(u"Task "_s) && message.contains(u" not found"_s));
+    return message == u"Task not found"_s || (message.contains(u"Task "_s) && message.contains(u" not found"_s))
+        || message.contains(u"taskId must be a task id"_s);
 }
 
 } // namespace dayhand::RemoteJson

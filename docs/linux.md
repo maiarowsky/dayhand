@@ -62,6 +62,11 @@ In the trash, all edits are disabled and **Restore** brings the task back.
 Restoring saves locally and queues the change for sync; the row leaves Trash immediately. **Back** returns to Today.
 Only the server purges tasks: an expired row remains here while offline, until a snapshot confirms the purge.
 
+When the server was put back to an older copy of the same plan, the newer tasks on this computer go to it again. The
+task comes back, but without its project, and a project created after the backup has to be created again. When the
+server has none of the two or more tasks this computer had from it, nothing is removed or sent again, and the status
+line says so.
+
 ## Quick add from any app (Hyprland)
 
 `dayhand-qt --quick-add` opens the small quick add window. Only one Dayhand runs per session: when it is already

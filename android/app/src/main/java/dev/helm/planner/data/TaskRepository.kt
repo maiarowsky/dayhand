@@ -23,6 +23,7 @@ import dev.helm.planner.sync.MissingTasks
 import dev.helm.planner.sync.OutboxProcessor
 import dev.helm.planner.sync.SnapshotMerger
 import dev.helm.planner.sync.dropAssignment
+import dev.helm.planner.sync.withoutNow
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -542,13 +543,15 @@ class TaskRepository(
 
     /**
      * Queues tasks this server does not have as new ones, as they are on the phone, keeping any waiting user edits
-     * behind the re-sent task. [projectIdHere] gives the id a task's project has on this server.
+     * behind the re-sent task. Those move to the end of the queue, so a `setNow` with a later one waiting goes only as
+     * the status it set. [projectIdHere] gives the id a task's project has on this server.
      */
     private suspend fun sendAgain(serverIds: Set<String>, projectIdHere: (String) -> String?) {
         if (serverIds.isEmpty()) return
         val now = clock()
         val tasks = db.tasks().all()
         val allOutbox = db.outbox().all()
+        val lastNow = allOutbox.lastOrNull { it.mutation == Mutations.SET_NOW }?.seq
         val completing = allOutbox.filter { it.mutation == Mutations.COMPLETE }.map { it.taskLocalId }
         for (task in tasks) {
             val formerId = task.serverId?.takeIf { it in serverIds } ?: continue
@@ -556,7 +559,7 @@ class TaskRepository(
                 op.taskLocalId == task.localId &&
                     op.mutation != Mutations.ADD &&
                     OutboxProcessor.FORMER_ID !in Json.parseToJsonElement(op.argsJson).jsonObject
-            }
+            }.map { if (it.mutation == Mutations.SET_NOW && it.seq != lastNow) it.withoutNow() else it }
             // Ticked off here and not sent yet, or sent and its next occurrence never came back: this server makes it.
             val nextIsDue = task.localId in completing || (task.serverUpdatedAt == null && tasks.none { it.follows(task) })
             val sent = task.copy(
@@ -694,7 +697,8 @@ class TaskRepository(
             }
             true
         }
-        if (applied && plansCleared == cleared) snapshotClock.recordSnapshot(now)
+        // A task the server did not answer about may have been purged: how long it was away still counts next time.
+        if (applied && plansCleared == cleared && missing.keep.isEmpty()) snapshotClock.recordSnapshot(now)
         if (applied && resent) onOutboxChanged()
         return applied
     }

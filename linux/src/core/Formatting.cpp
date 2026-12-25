@@ -208,6 +208,8 @@ std::optional<QString> status(const SyncStatus &status, qint64 pending, bool use
     case SyncStatus::Kind::SignedOut:
         return Texts::tr("The server signed this computer out. Connect again with a new code; your tasks stay here.");
     case SyncStatus::Kind::Offline: {
+        if (status.reason == SyncEngine::unknownPlan)
+            return Texts::tr("This server does not know this plan. Your tasks stay on this computer.");
         const QString base = pending > 0 ? Texts::tr("Offline: %n change(s) wait for the server.", nullptr, count)
                                          : Texts::tr("Cannot reach the server.");
         return status.reason.startsWith(u"HTTP 5") ? base + u' ' + Texts::tr("The server has a problem.") : base;

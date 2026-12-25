@@ -222,6 +222,8 @@ and the server's plan comes down.
   their projects. **Remove from this phone** takes the server's plan instead; choose it when the server
   already has these tasks, for example from an import, or you would have each one twice. **Decide later**
   changes nothing, and **Choose** in the line on Today opens the question again.
+- When the server was put back to an older copy of the same plan, the newer tasks on the phone go to it
+  again. The task comes back, while a project created after the backup has to be created again.
 
 How the app signs in and stays signed in: [Phone pairing](pairing.md).
 

@@ -303,6 +303,10 @@
         <source>The server signed this computer out. Connect again with a new code; your tasks stay here.</source>
         <translation>服务器已将这台电脑登出。请用新代码重新连接；你的任务仍保留在这里。</translation>
     </message>
+    <message>
+        <source>This server does not know this plan. Your tasks stay on this computer.</source>
+        <translation>此服务器不认识这份计划。你的任务仍保留在这台电脑上。</translation>
+    </message>
     <message numerus="yes">
         <source>Offline: %n change(s) wait for the server.</source>
         <translation>
