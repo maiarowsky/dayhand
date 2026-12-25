@@ -6,7 +6,69 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
+#include <algorithm>
+
 using namespace Qt::StringLiterals;
+
+namespace dayhand {
+
+namespace {
+
+/// The tasks a snapshot showed, unlike those this computer only sent: any server takes a new one.
+QList<TaskItem> fromServer(const QList<TaskItem> &local)
+{
+    QList<TaskItem> out;
+    for (const TaskItem &task : local) {
+        if (task.serverId && task.serverUpdatedAt)
+            out.append(task);
+    }
+    return out;
+}
+
+} // namespace
+
+QList<TaskItem> Snapshot::unlisted(const QList<TaskItem> &local) const
+{
+    QSet<QString> listed;
+    for (const RemoteTask &r : tasks) {
+        listed.insert(r.id);
+        if (r.clientId)
+            listed.insert(*r.clientId);
+    }
+    QList<TaskItem> out;
+    for (const TaskItem &task : local) {
+        if (!task.serverId)
+            continue;
+        if (!listed.contains(*task.serverId) && !(task.clientId && listed.contains(*task.clientId)))
+            out.append(task);
+    }
+    return out;
+}
+
+QList<TaskItem> Snapshot::missingFrom(const QList<TaskItem> &local) const
+{
+    QList<TaskItem> out;
+    for (const TaskItem &task : unlisted(local)) {
+        if (unknownTaskIds.contains(*task.serverId))
+            out.append(task);
+    }
+    return out;
+}
+
+bool Snapshot::listsAnyOf(const QList<TaskItem> &local) const
+{
+    const QList<TaskItem> known = fromServer(local);
+    return unlisted(known).size() < known.size();
+}
+
+bool Snapshot::lacksPlanOf(const QList<TaskItem> &local) const
+{
+    const QList<TaskItem> known = fromServer(local);
+    const bool anyActive = std::any_of(known.begin(), known.end(), [](const TaskItem &task) { return !task.inTrash(); });
+    return known.size() > 1 && anyActive && missingFrom(known).size() == known.size();
+}
+
+} // namespace dayhand
 
 namespace dayhand::RemoteJson {
 
@@ -91,12 +153,17 @@ QJsonValue settingsJson(const ReminderSettings &settings)
 
 Snapshot snapshot(const QJsonValue &active, const QJsonValue &trash, const QJsonValue &settingsValue)
 {
-    return {tasks(active) + tasks(trash), settings(settingsValue)};
+    return {tasks(active) + tasks(trash), settings(settingsValue), {}};
 }
 
 QString errorCode(const QJsonValue &data)
 {
     return data[u"code"].toString();
+}
+
+bool isTaskNotFound(const QString &message, const QString &id)
+{
+    return message.contains(u"Task %1 not found"_s.arg(id)) || message.contains(u"taskId must be a task id"_s);
 }
 
 } // namespace dayhand::RemoteJson

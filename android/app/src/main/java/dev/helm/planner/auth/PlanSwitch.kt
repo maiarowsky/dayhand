@@ -2,9 +2,16 @@ package dev.helm.planner.auth
 
 /**
  * Connecting to [newServer] would replace the plan of [oldServer] on the phone: its [tasks] go from the phone and
- * its [pending] changes are never sent.
+ * its [pending] changes are never sent. With [onlyCopies] that server lacks some of the tasks, so they may be only here.
  */
-data class PlanReplace(val oldServer: String, val newServer: String, val tasks: Int, val pending: Int, val projects: Int = 0)
+data class PlanReplace(
+    val oldServer: String,
+    val newServer: String,
+    val tasks: Int,
+    val pending: Int,
+    val projects: Int = 0,
+    val onlyCopies: Boolean = false,
+)
 
 /**
  * The plan on a phone belongs to the server it was last paired with, also after Disconnect (the changes made then
@@ -14,10 +21,17 @@ data class PlanReplace(val oldServer: String, val newServer: String, val tasks: 
  */
 object PlanSwitch {
     /** What pairing with [address] would remove, or null when it removes nothing and needs no question. */
-    fun check(planServer: String?, address: String, tasks: Int, pending: Int, projects: Int = 0): PlanReplace? {
+    fun check(
+        planServer: String?,
+        address: String,
+        tasks: Int,
+        pending: Int,
+        projects: Int = 0,
+        onlyCopies: Boolean = false,
+    ): PlanReplace? {
         val (old, new) = otherServer(planServer, address) ?: return null
         if (tasks == 0 && pending == 0 && projects == 0) return null
-        return PlanReplace(old, new, tasks, pending, projects)
+        return PlanReplace(old, new, tasks, pending, projects, onlyCopies)
     }
 
     /** The plan's server and the one at [address] when these are two; also for an empty plan, which needs no question. */

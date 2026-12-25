@@ -81,12 +81,53 @@ public struct Snapshot: Hashable, Sendable {
     public var tasks: [RemoteTask]
     public var settings: ReminderSettings
     public var projects: [RemoteProject]?
+    /// Server ids of known local tasks that `app:getTask` confirmed this server does not have (`not_found`, or an id of
+    /// another deployment).
+    public var unknownTaskIds: Set<String>
 
-    public init(tasks: [RemoteTask], settings: ReminderSettings = ReminderSettings(), projects: [RemoteProject]? = nil) {
+    public init(
+        tasks: [RemoteTask],
+        settings: ReminderSettings = ReminderSettings(),
+        projects: [RemoteProject]? = nil,
+        unknownTaskIds: Set<String> = []
+    ) {
         self.tasks = tasks
         self.settings = settings
         self.projects = projects
+        self.unknownTaskIds = unknownTaskIds
     }
+
+    /// The tasks of [local] with a server id that the lists do not show, under it or under their client id.
+    private func unlisted(_ local: [TaskItem]) -> [TaskItem] {
+        let listed = Set(tasks.flatMap { [$0.id, $0.clientId].compactMap { $0 } })
+        return local.filter { task in
+            guard let serverId = task.serverId else { return false }
+            return !listed.contains(serverId) && task.clientId.map(listed.contains) != true
+        }
+    }
+
+    /// The tasks of [local] this server does not have, under their id or their client id.
+    func missing(from local: [TaskItem]) -> [TaskItem] {
+        unlisted(local).filter { $0.serverId.map(unknownTaskIds.contains) == true }
+    }
+
+    /// Whether the lists show a task [local] had from a server.
+    func listsAny(of local: [TaskItem]) -> Bool {
+        let known = local.filter(\.cameFromServer)
+        return unlisted(known).count < known.count
+    }
+
+    /// Whether this server has none of the two or more tasks [local] had from a server: it was emptied or replaced, so
+    /// its answers say nothing about them. The trash empties itself, so tasks in it alone are no sign of that.
+    func lacksPlan(of local: [TaskItem]) -> Bool {
+        let known = local.filter(\.cameFromServer)
+        return known.count > 1 && known.contains { !$0.inTrash } && missing(from: known).count == known.count
+    }
+}
+
+extension TaskItem {
+    /// A snapshot showed this task, unlike one this Mac only sent: any server takes a new one.
+    var cameFromServer: Bool { serverId != nil && (serverUpdatedAt != nil || ref != nil) }
 }
 
 public enum SendResult: Hashable, Sendable {
@@ -173,6 +214,12 @@ public enum RemoteJSON {
     /// A server without projects refused a task change for its `projectId` argument (Convex's argument validator).
     public static func refusesProjectField(_ message: String) -> Bool {
         message.contains("extra field `projectId`")
+    }
+
+    /// The server refused a call for the task [id] because it has no such task, or the id is one of another deployment
+    /// (`loadTask` in `convex/lib/core.ts`).
+    public static func isTaskNotFound(_ message: String, id: String) -> Bool {
+        message.contains("Task \(id) not found") || message.contains("taskId must be a task id")
     }
 
     /**

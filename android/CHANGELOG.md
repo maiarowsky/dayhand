@@ -32,6 +32,8 @@ called Helm until 0.9.0.
   the line at the top of Today says how many wait, and the app never drops a new task on its own.
 - When the server has none of the tasks on the phone (a new or emptied one behind the same address), the app asks
   whether to send them there or remove them from the phone, instead of removing them.
+- When the server was put back to an older copy, the newer tasks on the phone stay and are sent to it again, instead of
+  leaving the phone. Details: [docs/android.md](../docs/android.md#connect-to-your-server).
 - A task restored from a backup keeps its client id, so connecting to the server the backup came from no longer adds
   it a second time. Details: [docs/android.md](../docs/android.md#connect-to-your-server).
 - A task added or changed while the phone connects to another server is neither removed with the old plan nor sent to

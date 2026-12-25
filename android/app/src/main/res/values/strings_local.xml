@@ -13,8 +13,11 @@
     <!-- Connecting to another server than the one whose plan is on the phone -->
     <string name="replace_title">Replace the plan on this phone?</string>
     <string name="replace_text">This phone holds the plan of %1$s. Connecting to %2$s replaces it with the plan there and removes %3$s from this phone. What reached %1$s stays there.</string>
+    <string name="replace_text_lost">This phone holds the plan of %1$s. Connecting to %2$s replaces it with the plan there and removes %3$s from this phone.</string>
+    <string name="replace_only_copies">This server no longer has some of these tasks. The only copy is on this phone, and connecting to another server deletes it.</string>
     <string name="replace_pending">%1$s not sent to %2$s yet will be lost.</string>
     <string name="replace_keep">To keep them, save a backup first (Settings → Data → Backup) or connect to %1$s again.</string>
+    <string name="replace_keep_backup">To keep them, save a backup first (Settings → Data → Backup).</string>
     <string name="replace_confirm">Replace and connect</string>
     <plurals name="replace_tasks">
         <item quantity="one">%d task</item>

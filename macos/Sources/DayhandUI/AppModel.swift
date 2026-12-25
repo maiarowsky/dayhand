@@ -519,7 +519,8 @@ final class AppModel: ObservableObject {
         let planServer = lastServerUrl
         func question(_ size: PlanSize) -> ConnectOutcome? {
             let replace = PlanSwitch.check(
-                planServer: planServer, address: address, tasks: size.tasks, pending: size.pending, projects: size.projects
+                planServer: planServer, address: address, tasks: size.tasks, pending: size.pending, projects: size.projects,
+                onlyCopies: size.onlyCopies
             )
             return replace.flatMap { $0 == agreed ? nil : .replacesPlan($0) }
         }

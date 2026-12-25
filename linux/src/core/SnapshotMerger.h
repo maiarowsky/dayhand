@@ -50,8 +50,9 @@ private:
  *   everything already there, so the server will end up with it too.
  * - Every other field takes the server value, but only from a server copy newer than the one merged before
  *   (`updatedAt`), so a late snapshot never undoes a newer state.
- * - A task missing from the snapshot was purged (or never reached the server) and goes, unless it still has
- *   changes waiting or is too fresh to be in any snapshot yet. Tasks in the trash are part of the snapshot.
+ * - A task missing from the snapshot was purged and goes, unless it still has changes waiting, is too fresh to be in
+ *   any snapshot yet, or has no server id: the server lost it, and it waits for another device to send it again.
+ *   Tasks in the trash are part of the snapshot.
  */
 namespace SnapshotMerger {
 

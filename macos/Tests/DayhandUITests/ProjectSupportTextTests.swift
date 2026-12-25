@@ -31,6 +31,8 @@ struct ProjectSupportTextTests {
         Localization.$override.withValue(Localization(language: "en")) {
             #expect(Formatting.status(.offline("HTTP 503"), pending: 1, useOffline: false, projectSupport: .unsupported)
                 == "Offline: 1 change waits for the server. The server has a problem.")
+            #expect(Formatting.status(.offline(SyncEngine.unknownPlan), pending: 1, useOffline: false, projectSupport: .supported)
+                == "This server does not know this plan. Your tasks stay on this Mac.")
             #expect(Formatting.status(.connecting, pending: 1, useOffline: false, projectSupport: .unsupported) == "Connecting…")
             #expect(Formatting.status(.synced(at: 0), pending: 1, useOffline: false, projectSupport: .supported) == "Sending 1 change…")
         }

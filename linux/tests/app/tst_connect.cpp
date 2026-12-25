@@ -54,6 +54,13 @@ public:
         const QMutexLocker locker(&mutex);
         server.addElsewhere(title);
     }
+    /// The task leaves the server without a trace, as when the server goes back to an older copy.
+    void purge(const QString &title)
+    {
+        const QMutexLocker locker(&mutex);
+        if (const auto task = server.taskTitled(title))
+            server.purge((*task)[u"id"].toString());
+    }
     QStringList titles()
     {
         const QMutexLocker locker(&mutex);
@@ -323,6 +330,43 @@ private slots:
                  u"This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes 2 tasks "
                  "from this computer. What reached %1 stays there.\n\n1 change not sent to %1 yet will be lost. To keep "
                  "it, connect to %1 again."_s.arg(home.name(), other.name()));
+    }
+
+    void theQuestionWarnsWhenTheServerLacksTasksThatAreHere_data()
+    {
+        QTest::addColumn<QStringList>("lost");
+        QTest::newRow("one task") << QStringList{elsewhere};
+        QTest::newRow("the whole plan") << QStringList{onServer, elsewhere};
+    }
+
+    void theQuestionWarnsWhenTheServerLacksTasksThatAreHere()
+    {
+        QFETCH(const QStringList, lost);
+        LocalServer home;
+        LocalServer other;
+        home.addElsewhere(onServer);
+        home.addElsewhere(elsewhere);
+        Computer computer;
+        QCOMPARE(computer.connectTo(home.url()), QString());
+        QTRY_COMPARE(computer.app->tasks().size(), 2);
+        computer.app->connectServer(other.url(), FakeServer::pairingCode);
+        QCOMPARE(computer.app->replaceQuestion(),
+                 u"This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes 2 tasks "
+                 "from this computer. What reached %1 stays there."_s.arg(home.name(), other.name()));
+
+        for (const QString &title : lost)
+            home.purge(title);
+        computer.app->syncNow();
+        const QString warning = u"This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and "
+                                "removes %3 tasks from this computer.\n\nThis server no longer has some of these tasks. The "
+                                "only copy is on this computer, and connecting to another server deletes it."_s;
+        QTRY_COMPARE(computer.app->replaceQuestion(), warning.arg(home.name(), other.name(), u"2"_s));
+
+        home.setOffline(true);
+        QVERIFY(computer.app->quickAdd(notSent));
+        QCOMPARE(computer.app->replaceQuestion(),
+                 warning.arg(home.name(), other.name(), u"3"_s)
+                     + u"\n\n1 change not sent to %1 yet will be lost."_s.arg(home.name()));
     }
 
     void theQuestionCountsWhatWaitsNow()

@@ -36,12 +36,17 @@ public enum SnapshotMerger {
             if let id = task.serverId { byServerId[id] = task }
             if let id = task.clientId { byClientId[id] = task }
         }
+        let listed = Set(remote.map(\.id))
         var seen = Set<String>()
         var upserts: [TaskItem] = []
         for r in remote {
-            let row = byServerId[r.id] ?? r.clientId.flatMap { byClientId[$0] }
+            let row = byServerId[r.id]
+                ?? r.clientId.flatMap { byClientId[$0] }
+                ?? r.clientId.flatMap { listed.contains($0) ? nil : byServerId[$0] }
+                ?? byClientId[r.id].flatMap { $0.serverId.map(listed.contains) == true ? nil : $0 }
             if let row { seen.insert(row.localId) }
-            if let row, let known = row.serverUpdatedAt, r.updatedAt <= known { continue }
+            let known = row?.serverId == r.id ? row?.serverUpdatedAt : nil
+            if let known, r.updatedAt <= known { continue }
             let merged = mergeRow(row, r, row.map { dirty.forTask($0.localId) } ?? [], projects)
             if merged != row { upserts.append(merged) }
         }

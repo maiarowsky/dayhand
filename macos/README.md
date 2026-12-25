@@ -187,7 +187,9 @@ changes stay. Network errors and `503` keep the token and retry. **Disconnect** 
 names `dayhand revoke <deviceId>` for the server.
 
 **Refusals and failures.** A change leaves the outbox when the server applied it, or refused it with one of the
-backend's codes (`ErrorCode` in `backend/convex/lib/core.ts`, `RemoteJSON.refusalCodes` on the Mac). Any other answer
+backend's codes (`ErrorCode` in `backend/convex/lib/core.ts`, `RemoteJSON.refusalCodes` on the Mac). One refusal keeps
+the change: the server does not have its task. Only the changes that build on it wait, until the snapshot shows whether
+the task was purged or has to be sent again (below). Any other answer
 decides nothing and keeps the change: a paused server, a time limit, a function or an argument the server does not
 know, `5xx`. The queue stops there and tries again in the next round. A change that has failed three times is stepped
 over: it stays in the outbox and is tried in every round, and only the changes that build on it wait (the same task,
@@ -212,9 +214,16 @@ waking, before Wi-Fi is back) is retried after 5 seconds, at most three times in
 three), then at the usual interval; server errors are not. A local change still sends the outbox and reads
 immediately, even in the background. Project calls remain serialized with rounds and write the server's answer locally without a read.
 
-Each round retains all four snapshot queries. Trash is part of the complete task set (missing tasks are purged by
-the merger); projects supply membership and server capability; settings supply the timezone and notification
-rules and repair rejected settings edits. Reusing stale settings after draining the outbox could undo an accepted
+Each round retains all four snapshot queries. Trash is part of the complete task set: a known task confirmed
+missing (`not_found` on `app:getTask`) leaves the Mac only when it was already in the trash or when more than
+30 days have passed since the last snapshot; an active task missing within that window (for example after a server
+rollback) stays on the Mac and is queued to be sent again, with any waiting edits kept behind it. The task comes back,
+while a project created after the backup has to be created again. When the server has none of the two or more tasks the
+Mac had from a server (it was emptied or replaced), nothing is removed or sent, and the status line says that this
+server does not know this plan; every change waits until the server lists one of those tasks again. Only the round that
+finds this out may still send changes that were already waiting. Projects supply
+membership and server capability; settings supply the timezone and notification rules and repair rejected settings
+edits. Reusing stale settings after draining the outbox could undo an accepted
 edit. These reads are not visibility-only data. A quiescent first hour takes 17 rounds / 68 snapshot queries,
 then 12 / 48 per idle hour; continuously changing foreground data, or returning to the app and clicking every
 15-20 seconds, takes at most 60 / 240. These counts include the initial
@@ -253,7 +262,8 @@ says "Needs backend 0.13.0 or later".
   first (the rules above), and the server's answer is written into the local database at once (a deletion moves the
   tasks on the Mac as the server did); the snapshot keeps reconciling. Without a server, offline, or when the call
   gets no answer or an error without a code, it fails with "Requires a connection to the server." and nothing is
-  queued; any other refusal comes back in the server's words and nothing changes. A call waits for a running sync round
+  queued; a server that does not know this Mac's plan gets no call, and the failure says so; any other refusal comes
+  back in the server's words and nothing changes. A call waits for a running sync round
   and the next round waits for it, so no snapshot read before a change can undo it. The project editor and the deletion
   dialog stay open until the server has the change and show the failure above their buttons; Move, Archive and Restore
   show it in an alert.

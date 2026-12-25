@@ -207,7 +207,8 @@ and the server's plan comes down.
 - Release builds of the app connect over **HTTPS only**. A server on your computer needs
   `tailscale serve` in front of it ([Phone and computer](deploy.md#phone-and-computer-tailscale)).
 - A code for **another server** than the one whose plan is on the phone first asks **Replace the plan
-  on this phone?**, with how many tasks and waiting changes would go. **Cancel** keeps everything. If
+  on this phone?**, with how many tasks and waiting changes would go. When the previous server lacks some
+  of the tasks, the question says that their only copy is on this phone. **Cancel** keeps everything. If
   the plan changes while the app is connecting, it removes nothing and stays with the previous server;
   connect again with a new code.
 - **Disconnect** (Settings → Server) forgets the sign-in on the phone and keeps the plan. The phone
@@ -222,6 +223,9 @@ and the server's plan comes down.
   their projects. **Remove from this phone** takes the server's plan instead; choose it when the server
   already has these tasks, for example from an import, or you would have each one twice. **Decide later**
   changes nothing, and **Choose** in the line on Today opens the question again.
+- When the server was put back to an older copy of the same plan, the newer tasks on the phone go to it
+  again. The task comes back, while a project created after the backup has to be created again. Available in
+  the next Android release; 0.15.0 removes these tasks from the phone ([Backups](deploy.md#backups)).
 
 How the app signs in and stays signed in: [Phone pairing](pairing.md).
 

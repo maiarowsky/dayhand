@@ -231,15 +231,14 @@ private slots:
         QCOMPARE(merged.note, u"agent note"_s);
     }
 
-    void aTaskGoneFromTheServerIsDeletedUnlessItHasWaitingChangesOrIsTooFresh()
+    void aTaskGoneFromTheServerIsDeletedUnlessItHasWaitingChangesIsTooFreshOrWaitsForAnotherDevice()
     {
         const TaskItem gone = row(u"gone"_s, u"s1"_s, 10);
         const TaskItem waiting = row(u"waiting"_s, u"s2"_s, 10);
         const TaskItem fresh = row(u"fresh"_s, u"s3"_s, {}, [](TaskItem &t) { t.updatedAt = now - 1'000; });
-        const TaskItem orphan = row(u"orphan"_s, {}, {}, [](TaskItem &t) { t.updatedAt = now - SnapshotMerger::unseenGraceMs - 1; });
-        MergePlan plan = SnapshotMerger::merge({gone, waiting, fresh, orphan}, {op(Mutations::archive, u"waiting"_s)}, {}, now);
-        std::sort(plan.deletes.begin(), plan.deletes.end());
-        QCOMPARE(plan.deletes, (QStringList{u"gone"_s, u"orphan"_s}));
+        const TaskItem lost = row(u"lost"_s, {}, {}, [](TaskItem &t) { t.updatedAt = now - SnapshotMerger::unseenGraceMs - 1; });
+        const MergePlan plan = SnapshotMerger::merge({gone, waiting, fresh, lost}, {op(Mutations::archive, u"waiting"_s)}, {}, now);
+        QCOMPARE(plan.deletes, QStringList{u"gone"_s});
     }
 
     void repeatLinksChecklistRemindersAndTheTrashComeFromTheServer()

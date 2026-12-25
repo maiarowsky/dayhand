@@ -437,15 +437,15 @@ Convex subscription (app:listAll, app:listTrash, app:listProjects, app:getSettin
   phone had from this server is enough for it to be the same plan (`sync/MissingTasks.kt`); one listed only
   in the trash counts once `app:getTask` confirms it, as that list may be older than the active one. The
   active list may be the older one too, so before a task goes, `app:getTask` has to confirm a listed
-  active task; otherwise the app asks the server about every task. On the same plan, a
-  task it does not have goes without a question, with the changes waiting for it. Usually it was
-  purged. Known limit: when a server is deliberately put back to an older copy of its data, the tasks
-  newer than that copy go the same way. Before doing that, save a backup in the app and keep the phone
-  off the network until the newer data are back on the server. If they will not be, let the phone sync
-  and then restore the backup: it adds the tasks the phone no longer has ([Backups](#backups)). A task
-  the phone only sent and never saw in a snapshot went to another server that answered meanwhile, and
-  is sent again. Tasks never sent and tasks in the trash raise no question, and a server that does not
-  say whether it has a task is asked again later.
+  active task; otherwise the app asks the server about every task. On the same plan, a task the
+  server does not have leaves the phone only when it was already in the trash or when more than
+  30 days (the trash retention window) have passed since the last snapshot. An active task missing
+  within that window—for example after the server is restored to an older backup—stays on the phone
+  and is queued to be sent again, with any waiting edits kept in the queue behind it. The task comes
+  back, while a project created after the backup has to be created again. A task the
+  phone only sent and never saw in a snapshot goes to this server again the same way. Tasks never
+  sent and tasks in the trash raise no question, and a server that does not say whether it has a
+  task is asked again later.
 - **History** (`app:getTask`) is read over HTTP when a task's details open and whenever a newer
   server copy of it arrives, and cached in Room (`task_events`), so it shows offline too.
   Changes still in the outbox are counted under it; they join the history once sent.
@@ -479,7 +479,9 @@ waits (WorkManager finds no server and stops). Nothing leaves the phone.
   kept after Disconnect) is not used before the user agrees to **Replace the plan on this
   phone?**, which says how many tasks and projects (including notes) go from the phone and how
   many changes would never be sent, and how to keep them (a backup, or connecting to the old
-  server). A plan containing only projects also requires this confirmation. **Replace and connect**
+  server). While the old server does not know the plan, or tasks it lost wait to be sent again, it says
+  instead that the only copy is on the phone, and names only the backup. A plan containing only projects
+  also requires this confirmation. **Replace and connect**
   empties the phone (tasks, projects, history, outbox) before the new sign-in is stored, so nothing of the
   old plan reaches the new server; **Cancel** leaves everything as it was. Once the new server took the
   code, the plan is read again in the transaction that empties the phone. When a task or project came or

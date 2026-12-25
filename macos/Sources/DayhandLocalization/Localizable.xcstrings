@@ -1669,6 +1669,60 @@
         }
       }
     },
+    "This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac." : {
+      "comment" : "Confirmation message; the arguments are the old server, the new server and a count such as “5 tasks”",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Mac liegt der Plan von %1$@. Eine Verbindung mit %2$@ ersetzt ihn durch den Plan dort und entfernt %3$@ von diesem Mac."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac holds the plan of %1$@. Connecting to %2$@ replaces it with the plan there and removes %3$@ from this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac tiene el plan de %1$@. Al conectarte a %2$@, se reemplaza por el plan de allí y se eliminan %3$@ de este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac contient le plan de %1$@. Se connecter à %2$@ le remplace par le plan de ce serveur et retire %3$@ de ce Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この Mac には %1$@ のプランがあります。%2$@ に接続すると、そちらのプランに置き換わり、%3$@がこの Mac から削除されます。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na tym Macu jest plan z %1$@. Połączenie z %2$@ zastąpi go planem stamtąd i usunie z Maca: %3$@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac tem o plano de %1$@. Conectar a %2$@ o substitui pelo plano de lá e remove %3$@ deste Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 上是 %1$@ 的计划。连接到 %2$@ 会用那里的计划替换它，并从这台 Mac 上移除 %3$@。"
+          }
+        }
+      }
+    },
     "This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac. What reached %@ stays there." : {
       "comment" : "Confirmation message; the arguments are the old server, the new server, a count such as “5 tasks” and the old server again",
       "extractionState" : "manual",
@@ -1719,6 +1773,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这台 Mac 上是 %1$@ 的计划。连接到 %2$@ 会用那里的计划替换它，并从这台 Mac 上移除 %3$@。已同步到 %4$@ 的内容会保留在那里。"
+          }
+        }
+      }
+    },
+    "This server no longer has some of these tasks. The only copy is on this Mac, and connecting to another server deletes it." : {
+      "comment" : "Confirmation message before the plan of another server is replaced; “this server” is the old one",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Server hat einige dieser Aufgaben nicht mehr. Die einzige Kopie liegt auf diesem Mac, und eine Verbindung mit einem anderen Server löscht sie."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This server no longer has some of these tasks. The only copy is on this Mac, and connecting to another server deletes it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servidor ya no tiene algunas de estas tareas. La única copia está en este Mac, y conectarte a otro servidor la elimina."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce serveur n'a plus certaines de ces tâches. La seule copie se trouve sur ce Mac, et se connecter à un autre serveur la supprime."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバーには、これらのタスクの一部がもうありません。唯一のコピーはこの Mac にあり、別のサーバーに接続すると削除されます。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten serwer nie ma już części tych zadań. Jedyna ich kopia jest na tym Macu, a połączenie z innym serwerem ją usunie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servidor não tem mais algumas destas tarefas. A única cópia está neste Mac, e conectar a outro servidor a exclui."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此服务器上已没有其中的部分任务。唯一的副本在这台 Mac 上，连接到其他服务器会将其删除。"
           }
         }
       }
@@ -25263,6 +25371,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这台 Mac"
+          }
+        }
+      }
+    },
+    "This server does not know this plan. Your tasks stay on this Mac." : {
+      "comment" : "Status line",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Server kennt diesen Plan nicht. Deine Aufgaben bleiben auf diesem Mac."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This server does not know this plan. Your tasks stay on this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servidor no conoce este plan. Tus tareas se quedan en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce serveur ne connaît pas ce plan. Vos tâches restent sur ce Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバーはこのプランを認識していません。タスクはこの Mac に残ります。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten serwer nie zna tego planu. Twoje zadania zostają na tym Macu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servidor não conhece este plano. Suas tarefas ficam neste Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此服务器不认识这份计划。你的任务仍保留在这台 Mac 上。"
           }
         }
       }

@@ -2,6 +2,7 @@
 // SyncTests (ConvexRemoteTests, RepositoryTests, SyncEngineTests), case for case where the Linux app has the action.
 #include "ConvexRemote.h"
 #include "FakeServer.h"
+#include "Formatting.h"
 #include "Json.h"
 #include "SyncEngine.h"
 #include "SyncWorker.h"
@@ -16,6 +17,8 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <algorithm>
 
 using namespace dayhand;
 using namespace dayhand::test;
@@ -46,6 +49,45 @@ struct World {
 
     World() { server.clock = [this] { return local.clock; }; }
 };
+
+/// One address behind which the server can be exchanged for another.
+struct Address final : HttpTransport {
+    explicit Address(FakeServer &first)
+        : server(&first)
+    {
+    }
+
+    HttpReply post(const QUrl &url, const QByteArray &json, const QString &bearer) override
+    {
+        return server->post(url, json, bearer);
+    }
+
+    FakeServer *server;
+};
+
+/// A paired app on [transport]; a second one on the same repository is the app after a restart.
+struct App {
+    App(Local &local, HttpTransport &transport)
+        : api(transport)
+        , tokens(FakeServer::site, FakeServer::deviceToken, api, [] {}, [&local] { return local.clock; })
+        , remote(FakeServer::cloud, tokens, transport)
+        , engine(local.repo, remote, remote, [&local] { return local.clock; })
+    {
+    }
+
+    PairingApi api;
+    DeviceTokens tokens;
+    ConvexRemote remote;
+    SyncEngine engine;
+};
+
+/// How often [server] was asked about a single task.
+qsizetype lookUps(const FakeServer &server)
+{
+    return std::count_if(server.requests.begin(), server.requests.end(), [](const FakeServer::Request &request) {
+        return request.body[u"path"].toString() == RemoteJson::queryTask;
+    });
+}
 
 QStringList mutations(const QList<OutboxOp> &ops)
 {
@@ -108,7 +150,7 @@ private slots:
             if (request.path == u"/api/mutation")
                 bearers.append(request.bearer);
         }
-        QCOMPARE(bearers, (QStringList{u"jwt-1"_s, u"jwt-1"_s, u"jwt-2"_s}));
+        QCOMPARE(bearers, (QStringList{u"jwt-srv-1"_s, u"jwt-srv-1"_s, u"jwt-srv-2"_s}));
         QCOMPARE(w.server.allTasks().size(), 2);
     }
 
@@ -735,7 +777,7 @@ private slots:
         QVERIFY(!w.local.repo.task(id));
     }
 
-    void tasksOfAnotherDeploymentLeaveAndSyncGoesOn()
+    void theOnlyTaskOfAnotherDeploymentStaysWithoutBeingSentAndSyncGoesOn()
     {
         World w;
         const QString id = w.server.addElsewhere(u"From the old server"_s, u"2026-10-22"_s);
@@ -744,8 +786,399 @@ private slots:
         w.server.becomeAnotherDeployment();
         const QString kept = w.server.addElsewhere(u"From the new server"_s, u"2026-10-22"_s);
         QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
-        QVERIFY(!w.local.repo.task(id));
+        QVERIFY(w.local.repo.task(id));
         QVERIFY(w.local.repo.task(kept));
+        QVERIFY(w.server.mutationsSent().isEmpty());
+    }
+
+    void aServerThatKnowsNoneOfTheTasksRemovesNothingAndGetsNothing_data()
+    {
+        QTest::addColumn<bool>("anotherDeployment");
+        QTest::newRow("emptied") << false;
+        QTest::newRow("another deployment") << true;
+    }
+
+    void aServerThatKnowsNoneOfTheTasksRemovesNothingAndGetsNothing()
+    {
+        QFETCH(const bool, anotherDeployment);
+        World w;
+        const QString first = w.server.addElsewhere(u"First"_s);
+        const QString second = w.server.addElsewhere(u"Second"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        w.local.repo.rename(first, u"First, edited offline"_s);
+        if (anotherDeployment) {
+            w.server.becomeAnotherDeployment();
+        } else {
+            w.server.purge(first);
+            w.server.purge(second);
+        }
+        const QList<TaskItem> before = w.local.repo.allTasks();
+
+        w.local.clock += 31LL * 24 * 60 * 60 * 1000;
+        for (int round = 0; round < 2; ++round) {
+            const SyncStatus status = w.engine.round();
+            QCOMPARE(status.kind, SyncStatus::Kind::Offline);
+            QCOMPARE(*Formatting::status(status, 1, false),
+                     u"This server does not know this plan. Your tasks stay on this computer."_s);
+            QCOMPARE(w.local.repo.allTasks(), before);
+            QCOMPARE(mutations(w.local.repo.pendingOps()), QStringList{Mutations::update});
+            QVERIFY(w.server.allTasks().isEmpty());
+        }
+    }
+
+    void changesWaitWhileTheServerDoesNotKnowThePlanAndReachTheRightOne()
+    {
+        Local local;
+        TaskRepository &repo = local.repo;
+        FakeServer server;
+        FakeServer other;
+        server.clock = other.clock = [&local] { return local.clock; };
+        other.becomeAnotherDeployment();
+        Address address(server);
+        App app(local, address);
+        const QString first = server.addElsewhere(u"First"_s);
+        server.addElsewhere(u"Second"_s);
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+        repo.setNow(first);
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+
+        address.server = &other;
+        QCOMPARE(app.engine.round().reason, SyncEngine::unknownPlan);
+        const qsizetype asked = lookUps(other);
+        QCOMPARE(asked, 2);
+
+        repo.add(u"Added meanwhile"_s, std::nullopt, std::nullopt);
+        repo.setSummaryTime(u"07:30"_s);
+        repo.clearNow();
+        App restarted(local, address);
+        for (SyncEngine *engine : {&app.engine, &app.engine, &restarted.engine})
+            QCOMPARE(engine->round().reason, SyncEngine::unknownPlan);
+        QCOMPARE(mutations(repo.pendingOps()), (QStringList{Mutations::add, Mutations::updateSettings, Mutations::setNow}));
+        QVERIFY(other.mutationsSent().isEmpty());
+        QCOMPARE(lookUps(other), asked);
+
+        address.server = &server;
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+        QCOMPARE(repo.pendingCount(), 0);
+        QCOMPARE(server.allTasks().size(), 3);
+        QVERIFY(server.taskTitled(u"Added meanwhile"_s));
+        QCOMPARE(server.settings[u"summaryTime"].toString(), u"07:30"_s);
+        QVERIFY(!(*server.taskTitled(u"First"_s))[u"isNow"].toBool());
+        QCOMPARE(repo.settings().summaryTime, u"07:30"_s);
+    }
+
+    void sendingGoesOnOnceThePhoneSentTheTasksToTheNewServer()
+    {
+        Local local;
+        TaskRepository &repo = local.repo;
+        FakeServer server;
+        FakeServer other;
+        server.clock = other.clock = [&local] { return local.clock; };
+        other.becomeAnotherDeployment();
+        Address address(server);
+        App app(local, address);
+        const QString first = server.addElsewhere(u"First"_s);
+        const QString second = server.addElsewhere(u"Second"_s);
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+
+        address.server = &other;
+        QCOMPARE(app.engine.round().reason, SyncEngine::unknownPlan);
+        repo.rename(first, u"First, edited"_s);
+        repo.add(u"Added meanwhile"_s, std::nullopt, std::nullopt);
+        QCOMPARE(app.engine.round().reason, SyncEngine::unknownPlan);
+
+        // "Send to the server" on the phone: each task goes under the id it had on the first server as its client id.
+        App phone(local, other);
+        phone.remote.send(Mutations::add, QJsonObject{{u"title"_s, u"First"_s}, {u"clientId"_s, first}});
+        phone.remote.send(Mutations::add, QJsonObject{{u"title"_s, u"Second"_s}, {u"clientId"_s, second}});
+        // The first round learns the new ids, the second sends what waited for them.
+        app.engine.round();
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+
+        QCOMPARE(other.allTasks().size(), 3);
+        for (const QString &title : {u"Added meanwhile"_s, u"First, edited"_s, u"Second"_s})
+            QVERIFY2(other.taskTitled(title), qPrintable(title));
+        QCOMPARE(repo.allTasks().size(), 3);
+        QCOMPARE(repo.pendingCount(), 0);
+    }
+
+    void tasksHeldForMoreThan30DaysStayWhenTheServerListsOneOfThem()
+    {
+        Local local;
+        TaskRepository &repo = local.repo;
+        FakeServer server;
+        FakeServer other;
+        server.clock = other.clock = [&local] { return local.clock; };
+        other.becomeAnotherDeployment();
+        Address address(server);
+        App app(local, address);
+        const QString first = server.addElsewhere(u"First"_s);
+        const QString second = server.addElsewhere(u"Second"_s);
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+
+        address.server = &other;
+        QCOMPARE(app.engine.round().reason, SyncEngine::unknownPlan);
+        repo.rename(second, u"Second, edited"_s);
+        local.clock += 31LL * 24 * 60 * 60 * 1000;
+        QCOMPARE(app.engine.round().reason, SyncEngine::unknownPlan);
+
+        // The phone sends one task after the other, and this computer reads the server in between.
+        App phone(local, other);
+        phone.remote.send(Mutations::add, QJsonObject{{u"title"_s, u"First"_s}, {u"clientId"_s, first}});
+        app.engine.round();
+        QCOMPARE(repo.task(second)->title, u"Second, edited"_s);
+        QCOMPARE(mutations(repo.pendingOps()), QStringList{Mutations::update});
+
+        phone.remote.send(Mutations::add, QJsonObject{{u"title"_s, u"Second"_s}, {u"clientId"_s, second}});
+        app.engine.round();
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+        QVERIFY(other.taskTitled(u"Second, edited"_s));
+        QCOMPARE(other.allTasks().size(), 2);
+        QCOMPARE(repo.allTasks().size(), 2);
+        QCOMPARE(repo.pendingCount(), 0);
+    }
+
+    void aTaskLostInARollbackWaitsForADeviceWithTheFullCopy()
+    {
+        World w;
+        TaskRepository &repo = w.local.repo;
+        w.server.addElsewhere(u"Before backup"_s);
+        const QString added = w.server.addElsewhere(u"After backup"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+
+        w.server.purge(added);
+        repo.rename(added, u"After backup, edited offline"_s);
+        w.engine.round();
+        const qsizetype asked = lookUps(w.server);
+        // Even a long time without the server does not remove it.
+        w.local.clock += 31LL * 24 * 60 * 60 * 1000;
+        w.engine.round();
+        QCOMPARE(lookUps(w.server), asked);
+        QCOMPARE(repo.task(added)->title, u"After backup, edited offline"_s);
+        QCOMPARE(mutations(repo.pendingOps()), QStringList{Mutations::update});
+        QVERIFY(!w.server.mutationsSent().contains(Mutations::add));
+        QCOMPARE(w.server.allTasks().size(), 1);
+
+        const QJsonArray acceptance{QJsonObject{{u"id"_s, u"a1"_s}, {u"text"_s, u"Tests pass"_s}, {u"met"_s, false}}};
+        App phone(w.local, w.server);
+        phone.remote.send(Mutations::add, QJsonObject{{u"title"_s, u"After backup"_s}, {u"clientId"_s, added},
+                                                      {u"acceptance"_s, acceptance}, {u"plan"_s, u"First the tests"_s},
+                                                      {u"projectId"_s, u"prj1"_s}});
+        // The first round learns the new id, the second sends what waited for it.
+        w.engine.round();
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+
+        const auto task = w.server.taskTitled(u"After backup, edited offline"_s);
+        QVERIFY(task);
+        QCOMPARE((*task)[u"acceptance"].toArray(), acceptance);
+        QCOMPARE((*task)[u"plan"].toString(), u"First the tests"_s);
+        QCOMPARE((*task)[u"projectId"].toString(), u"prj1"_s);
+        QCOMPARE(repo.task(added)->serverId, (*task)[u"id"].toString());
+        QCOMPARE(w.server.allTasks().size(), 2);
+        QCOMPARE(repo.allTasks().size(), 2);
+        QCOMPARE(repo.pendingCount(), 0);
+    }
+
+    void aTaskLostInARollbackMeetsItsOwnServerAgain()
+    {
+        Local local;
+        TaskRepository &repo = local.repo;
+        FakeServer server;
+        FakeServer backup;
+        server.clock = backup.clock = [&local] { return local.clock; };
+        Address address(server);
+        App app(local, address);
+        // The backup holds the first task, under the same id.
+        QCOMPARE(server.addElsewhere(u"Before backup"_s), backup.addElsewhere(u"Before backup"_s));
+        const QString added = server.addElsewhere(u"After backup"_s);
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+
+        // Signed in at the backup too, so that it takes the app's token.
+        App(local, backup).remote.query(RemoteJson::queryTasks, RemoteJson::tasksArgs());
+        address.server = &backup;
+        repo.rename(added, u"After backup, edited"_s);
+        app.engine.round();
+        QCOMPARE(repo.allTasks().size(), 2);
+        QCOMPARE(backup.allTasks().size(), 1);
+
+        address.server = &server;
+        app.engine.round();
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+        QVERIFY(server.taskTitled(u"After backup, edited"_s));
+        QCOMPARE(server.allTasks().size(), 2);
+        QCOMPARE(repo.allTasks().size(), 2);
+        QCOMPARE(repo.pendingCount(), 0);
+    }
+
+    void theLastNowStaysWhenAnOlderNowTaskComesBack_data()
+    {
+        QTest::addColumn<bool>("cleared");
+        QTest::newRow("another task") << false;
+        QTest::newRow("no task") << true;
+    }
+
+    void theLastNowStaysWhenAnOlderNowTaskComesBack()
+    {
+        QFETCH(const bool, cleared);
+        World w;
+        TaskRepository &repo = w.local.repo;
+        const QString last = w.server.addElsewhere(u"Last now"_s);
+        const QString older = w.server.addElsewhere(u"Older now"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        repo.setNow(older);
+        if (cleared)
+            repo.clearNow();
+        else
+            repo.setNow(last);
+        w.server.purge(older);
+        w.engine.round();
+
+        App phone(w.local, w.server);
+        phone.remote.send(Mutations::add, QJsonObject{{u"title"_s, u"Older now"_s}, {u"clientId"_s, older}});
+        w.engine.round();
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+
+        QCOMPARE((*w.server.taskTitled(u"Last now"_s))[u"isNow"].toBool(), !cleared);
+        QVERIFY(!(*w.server.taskTitled(u"Older now"_s))[u"isNow"].toBool());
+        QCOMPARE((*w.server.taskTitled(u"Older now"_s))[u"status"].toString(), u"doing"_s);
+        QCOMPARE(repo.pendingCount(), 0);
+    }
+
+    void waitingChangesOfALostTaskAreNoFailureAndHideNone()
+    {
+        World w;
+        TaskRepository &repo = w.local.repo;
+        w.server.addElsewhere(u"Before backup"_s);
+        const QString lost = w.server.addElsewhere(u"After backup"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        const auto line = [&repo](const SyncStatus &status) {
+            return Formatting::status(status, repo.pendingCount() - repo.heldOps().size(), false);
+        };
+
+        w.server.purge(lost);
+        repo.rename(lost, u"After backup, edited"_s);
+        for (int round = 0; round < 2; ++round) {
+            const SyncStatus status = w.engine.round();
+            QCOMPARE(status.kind, SyncStatus::Kind::Synced);
+            QVERIFY(!line(status));
+        }
+        QCOMPARE(mutations(repo.pendingOps()), QStringList{Mutations::update});
+
+        repo.add(u"Stuck"_s, std::nullopt, std::nullopt);
+        w.server.breakdown = stuckOn({u"Stuck"_s}, HttpReply{503, "busy", {}, {}});
+        const SyncStatus failing = w.engine.round();
+        QCOMPARE(failing.kind, SyncStatus::Kind::Offline);
+        QVERIFY(line(failing)->startsWith(u"Offline: 1 change"_s));
+        QVERIFY(line(failing)->endsWith(u"The server has a problem."_s));
+
+        w.server.breakdown = {};
+        const SyncStatus after = w.engine.round();
+        QCOMPARE(after.kind, SyncStatus::Kind::Synced);
+        QVERIFY(!line(after));
+        QVERIFY(w.server.taskTitled(u"Stuck"_s));
+        QCOMPARE(mutations(repo.pendingOps()), QStringList{Mutations::update});
+    }
+
+    void nowOfALostTaskDoesNotHideALaterOneSetElsewhere_data()
+    {
+        QTest::addColumn<bool>("lostBefore");
+        QTest::newRow("set before the task was lost") << false;
+        QTest::newRow("set after the task was lost") << true;
+    }
+
+    void nowOfALostTaskDoesNotHideALaterOneSetElsewhere()
+    {
+        QFETCH(const bool, lostBefore);
+        World w;
+        TaskRepository &repo = w.local.repo;
+        const QString other = w.server.addElsewhere(u"Before backup"_s);
+        const QString lost = w.server.addElsewhere(u"After backup"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        w.server.purge(lost);
+        if (lostBefore)
+            w.engine.round();
+        repo.setNow(lost);
+        w.engine.round();
+        QCOMPARE(mutations(repo.pendingOps()), QStringList{Mutations::setStatus});
+
+        App agent(w.local, w.server);
+        agent.remote.send(Mutations::setNow, QJsonObject{{u"taskId"_s, other}, {u"clientId"_s, u"agent-1"_s}});
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QVERIFY(repo.task(other)->isNow);
+        QVERIFY(!repo.task(lost)->isNow);
+        QCOMPARE(repo.task(lost)->status, TaskStatus::Doing);
+    }
+
+    void nowGoesBackToTheTaskTheServerHasWhenALostOneTookIt_data()
+    {
+        QTest::addColumn<bool>("lostBefore");
+        QTest::newRow("set before the task was lost") << false;
+        QTest::newRow("set after the task was lost") << true;
+    }
+
+    void nowGoesBackToTheTaskTheServerHasWhenALostOneTookIt()
+    {
+        QFETCH(const bool, lostBefore);
+        World w;
+        TaskRepository &repo = w.local.repo;
+        const QString onServer = w.server.addElsewhere(u"Now on the server"_s);
+        const QString lost = w.server.addElsewhere(u"After backup"_s);
+        w.server.editElsewhere(onServer, {{u"isNow"_s, true}, {u"status"_s, u"doing"_s}});
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QVERIFY(repo.task(onServer)->isNow);
+        const QJsonValue version = (*w.server.taskTitled(u"Now on the server"_s))[u"updatedAt"];
+
+        w.server.purge(lost);
+        if (lostBefore)
+            w.engine.round();
+        repo.setNow(lost);
+        QVERIFY(repo.task(lost)->isNow);
+        QVERIFY(!repo.task(onServer)->isNow);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QCOMPARE((*w.server.taskTitled(u"Now on the server"_s))[u"updatedAt"], version);
+        QVERIFY(repo.task(onServer)->isNow);
+        QVERIFY(!repo.task(lost)->isNow);
+        QCOMPARE(repo.task(lost)->status, TaskStatus::Doing);
+        QCOMPARE(mutations(repo.pendingOps()), QStringList{Mutations::setStatus});
+    }
+
+    void moreChangesOfLostTasksThanOneRunSendsDoNotKeepTheRoundGoing()
+    {
+        World w;
+        w.server.addElsewhere(u"Before backup"_s);
+        QStringList added;
+        for (int i = 0; i <= OutboxProcessor::maxOpsPerRun; ++i)
+            added.append(w.server.addElsewhere(u"After backup %1"_s.arg(i)));
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        for (const QString &id : added) {
+            w.local.repo.setNote(id, u"Edited offline"_s);
+            w.server.purge(id);
+        }
+
+        OutboxProcessor processor(w.local.repo, w.remote);
+        QCOMPARE(processor.drain(), DrainResult::RetryLater);
+        w.engine.round();
+        const qsizetype sent = w.server.mutationsSent().size();
+        w.engine.round();
+        QCOMPARE(w.server.mutationsSent().size(), sent);
+        QCOMPARE(w.local.repo.allTasks().size(), added.size() + 1);
+        QCOMPARE(w.local.repo.pendingCount(), added.size());
+    }
+
+    void aTaskPurgedWhileOfflineMoreThan30DaysDoesNotComeBack()
+    {
+        World w;
+        w.server.addElsewhere(u"Kept"_s);
+        const QString gone = w.server.addElsewhere(u"Trashed and purged while away"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+
+        w.local.clock += 31LL * 24 * 60 * 60 * 1000;
+        w.server.purge(gone);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+
+        QCOMPARE(w.local.repo.allTasks().size(), 1);
+        QCOMPARE(w.local.repo.allTasks().first().title, u"Kept"_s);
+        QCOMPARE(w.server.allTasks().size(), 1);
     }
 
     void theWorkerSyncsOnItsOwnThreadAndAgainWhenPoked()

@@ -69,8 +69,11 @@ SnapshotSource::Result ConvexRemote::snapshot(const QStringList &knownTaskIds)
         return feedError(settings);
     Snapshot snapshot = RemoteJson::snapshot(active.value, trash.value, settings.value);
     QSet<QString> listed;
-    for (const RemoteTask &task : snapshot.tasks)
+    for (const RemoteTask &task : snapshot.tasks) {
         listed.insert(task.id);
+        if (task.clientId)
+            listed.insert(*task.clientId);
+    }
     QStringList missing;
     for (const QString &id : knownTaskIds) {
         if (!listed.contains(id) && !missing.contains(id))
@@ -79,9 +82,10 @@ SnapshotSource::Result ConvexRemote::snapshot(const QStringList &knownTaskIds)
     missing.sort();
     for (const QString &id : missing) {
         const SendResult read = query(RemoteJson::queryTask, QJsonObject{{u"taskId"_s, id}});
-        if (read.kind == SendResult::Kind::Rejected
-            && (read.message.contains(u"Task %1 not found"_s.arg(id)) || read.message.contains(u"taskId must be a task id"_s)))
+        if (read.kind == SendResult::Kind::Rejected && RemoteJson::isTaskNotFound(read.message, id)) {
+            snapshot.unknownTaskIds.insert(id);
             continue;
+        }
         if (read.kind != SendResult::Kind::Applied)
             return feedError(read);
         const std::optional<RemoteTask> task = RemoteJson::task(read.value[u"task"]);

@@ -312,6 +312,10 @@
         <source>The server signed this computer out. Connect again with a new code; your tasks stay here.</source>
         <translation>Der Server hat diesen Computer abgemeldet. Verbinde dich mit einem neuen Code erneut; deine Aufgaben bleiben hier.</translation>
     </message>
+    <message>
+        <source>This server does not know this plan. Your tasks stay on this computer.</source>
+        <translation>Dieser Server kennt diesen Plan nicht. Deine Aufgaben bleiben auf diesem Computer.</translation>
+    </message>
     <message numerus="yes">
         <source>Offline: %n change(s) wait for the server.</source>
         <translation>
@@ -931,6 +935,24 @@
         <translation>
             <numerusform>%n Änderung, die noch nicht an %1 gesendet wurde, geht verloren. Um sie zu behalten, verbinde dich wieder mit %1.</numerusform>
             <numerusform>%n Änderungen, die noch nicht an %1 gesendet wurden, gehen verloren. Um sie zu behalten, verbinde dich wieder mit %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer.</source>
+        <translation>
+            <numerusform>Auf diesem Computer liegt der Plan von %1. Eine Verbindung mit %2 ersetzt ihn durch den Plan dort und entfernt %n Aufgabe von diesem Computer.</numerusform>
+            <numerusform>Auf diesem Computer liegt der Plan von %1. Eine Verbindung mit %2 ersetzt ihn durch den Plan dort und entfernt %n Aufgaben von diesem Computer.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This server no longer has some of these tasks. The only copy is on this computer, and connecting to another server deletes it.</source>
+        <translation>Dieser Server hat einige dieser Aufgaben nicht mehr. Die einzige Kopie liegt auf diesem Computer, und eine Verbindung mit einem anderen Server löscht sie.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost.</source>
+        <translation>
+            <numerusform>%n Änderung, die noch nicht an %1 gesendet wurde, geht verloren.</numerusform>
+            <numerusform>%n Änderungen, die noch nicht an %1 gesendet wurden, gehen verloren.</numerusform>
         </translation>
     </message>
     <message>

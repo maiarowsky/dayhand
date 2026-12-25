@@ -143,7 +143,7 @@ HttpReply FakeServer::token(const QJsonValue &body)
 {
     if (revoked || body[u"deviceToken"].toString() != deviceToken)
         return invalidGrant();
-    const QString jwt = u"jwt-%1"_s.arg(nextJwt++);
+    const QString jwt = u"jwt-%1-%2"_s.arg(idPrefix).arg(nextJwt++);
     validJwts.append(jwt);
     return reply(200, {{u"token"_s, jwt}, {u"tokenType"_s, u"Bearer"_s}, {u"expiresIn"_s, 3600},
                        {u"expiresAt"_s, clock() + 3'600'000}});
@@ -259,7 +259,7 @@ QJsonObject FakeServer::add(const QJsonObject &args)
     QJsonObject task{{u"id"_s, id}, {u"title"_s, args[u"title"]}, {u"status"_s, u"todo"_s}, {u"isNow"_s, false},
                      {u"links"_s, QJsonArray()}, {u"checklist"_s, QJsonArray()},
                      {u"createdAt"_s, clock()}, {u"updatedAt"_s, clock()}};
-    for (const char16_t *key : {u"note", u"dueDate", u"dueTime", u"clientId"}) {
+    for (const char16_t *key : {u"note", u"dueDate", u"dueTime", u"clientId", u"acceptance", u"plan", u"projectId"}) {
         if (args.contains(QStringView(key)))
             task.insert(QStringView(key), args[QStringView(key)]);
     }

@@ -321,6 +321,10 @@
         <source>The server signed this computer out. Connect again with a new code; your tasks stay here.</source>
         <translation>Serwer wylogował ten komputer. Połącz ponownie nowym kodem; zadania zostają tutaj.</translation>
     </message>
+    <message>
+        <source>This server does not know this plan. Your tasks stay on this computer.</source>
+        <translation>Ten serwer nie zna tego planu. Twoje zadania zostają na tym komputerze.</translation>
+    </message>
     <message numerus="yes">
         <source>Offline: %n change(s) wait for the server.</source>
         <translation>
@@ -950,6 +954,26 @@
             <numerusform>Przepadnie %n zmiana niewysłana jeszcze do %1. Aby ją zachować, połącz się znów z %1.</numerusform>
             <numerusform>Przepadną %n zmiany niewysłane jeszcze do %1. Aby je zachować, połącz się znów z %1.</numerusform>
             <numerusform>Przepadnie %n zmian niewysłanych jeszcze do %1. Aby je zachować, połącz się znów z %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer.</source>
+        <translation>
+            <numerusform>Na tym komputerze jest plan z %1. Połączenie z %2 zastąpi go planem stamtąd i usunie z komputera %n zadanie.</numerusform>
+            <numerusform>Na tym komputerze jest plan z %1. Połączenie z %2 zastąpi go planem stamtąd i usunie z komputera %n zadania.</numerusform>
+            <numerusform>Na tym komputerze jest plan z %1. Połączenie z %2 zastąpi go planem stamtąd i usunie z komputera %n zadań.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This server no longer has some of these tasks. The only copy is on this computer, and connecting to another server deletes it.</source>
+        <translation>Ten serwer nie ma już części tych zadań. Jedyna ich kopia jest na tym komputerze, a połączenie z innym serwerem ją usunie.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost.</source>
+        <translation>
+            <numerusform>Przepadnie %n zmiana niewysłana jeszcze do %1.</numerusform>
+            <numerusform>Przepadną %n zmiany niewysłane jeszcze do %1.</numerusform>
+            <numerusform>Przepadnie %n zmian niewysłanych jeszcze do %1.</numerusform>
         </translation>
     </message>
     <message>

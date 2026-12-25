@@ -303,6 +303,10 @@
         <source>The server signed this computer out. Connect again with a new code; your tasks stay here.</source>
         <translation>サーバーがこのコンピューターをサインアウトしました。新しいコードで再接続してください。タスクはここに残ります。</translation>
     </message>
+    <message>
+        <source>This server does not know this plan. Your tasks stay on this computer.</source>
+        <translation>このサーバーはこのプランを認識していません。タスクはこのコンピューターに残ります。</translation>
+    </message>
     <message numerus="yes">
         <source>Offline: %n change(s) wait for the server.</source>
         <translation>
@@ -912,6 +916,22 @@
         <source>%n change(s) not sent to %1 yet will be lost. To keep them, connect to %1 again.</source>
         <translation>
             <numerusform>%1 にまだ送信されていない %n 件の変更は失われます。残しておくには、%1 に再接続してください。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer.</source>
+        <translation>
+            <numerusform>このコンピューターには %1 のプランがあります。%2 に接続すると、そちらのプランに置き換わり、%n 件のタスクがこのコンピューターから削除されます。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This server no longer has some of these tasks. The only copy is on this computer, and connecting to another server deletes it.</source>
+        <translation>このサーバーには、これらのタスクの一部がもうありません。唯一のコピーはこのコンピューターにあり、別のサーバーに接続すると削除されます。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost.</source>
+        <translation>
+            <numerusform>%1 にまだ送信されていない %n 件の変更は失われます。</numerusform>
         </translation>
     </message>
     <message>

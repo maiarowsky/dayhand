@@ -148,6 +148,20 @@
             <numerusform>%n changes not sent to %1 yet will be lost. To keep them, connect to %1 again.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer.</source>
+        <translation>
+            <numerusform>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task from this computer.</numerusform>
+            <numerusform>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n tasks from this computer.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost.</source>
+        <translation>
+            <numerusform>%n change not sent to %1 yet will be lost.</numerusform>
+            <numerusform>%n changes not sent to %1 yet will be lost.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>dayhand::Tray</name>

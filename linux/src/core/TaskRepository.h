@@ -8,6 +8,7 @@
 
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QSet>
 
 #include <functional>
 #include <optional>
@@ -39,6 +40,8 @@ public:
         std::function<void()> onChanged;
     };
 
+    static constexpr qint64 trashRetentionMs = 30LL * 24 * 60 * 60 * 1000;
+
     TaskRepository(Database &database, Hooks hooks);
 
     Database &database() { return db; }
@@ -48,6 +51,11 @@ public:
     std::optional<TaskItem> task(const QString &localId) const { return db.task(localId); }
     QList<OutboxOp> pendingOps() const { return db.pendingOps(); }
     qint64 pendingCount() const { return db.pendingCount(); }
+    /// Whether the server lacks tasks this computer had from it ([planUnknown], [apply]), so they may be only here.
+    bool holdsOnlyCopies() const;
+    /// The waiting changes of tasks the server lost ([apply]). They cannot be sent until another device sends the task
+    /// again, which is no failure.
+    QList<OutboxOp> heldOps() const;
     /// The server's settings; until a server has sent them, the day and the reminders follow this computer's zone.
     ReminderSettings settings() const;
 
@@ -82,8 +90,19 @@ public:
     void setReminderMinutes(const QList<int> &minutes);
 
     // Server snapshots
-    /// Writes a server snapshot into the database, keeping task and settings fields with pending changes.
-    void apply(const Snapshot &snapshot);
+    /**
+     * Writes a server snapshot into the database, keeping task and settings fields with pending changes. Returns
+     * false when the server has none of the tasks this computer had from a server: only that and the time are written
+     * ([planUnknown]). An active task the server lost stays here without a server id, with its waiting changes: this
+     * app does not hold the whole task (project, criteria, plan, block reason), so a device that does sends it again.
+     */
+    bool apply(const Snapshot &snapshot);
+    /// Whether the last snapshot came from a server without this computer's plan. Nothing is sent to it until
+    /// [recognizePlan], also after a restart.
+    bool planUnknown() const;
+    /// Whether [snapshot], read while [planUnknown], lists a task this computer had from a server, which ends that.
+    /// The time spent waiting does not count towards the 30 days after which a missing task goes.
+    bool recognizePlan(const Snapshot &snapshot);
     /// Forgets every task and waiting change (pairing with another account).
     void eraseAll() { db.eraseAll(); }
 
@@ -102,9 +121,13 @@ private:
 
     void edit(const QString &localId, const QString &mutation, const QJsonObject &args, const Change &change);
     void updateSettings(const QJsonObject &patch);
+    /// The tasks the server lost ([apply]): without a server id, and with no `add` waiting.
+    QSet<QString> lostTasks() const;
     /// "Now" has moved past the `setNow` changes older than [seq] that still wait: sent later as they are, they
     /// would move it back. What remains of them is that their task is in progress.
     void overtakeNow(qint64 seq);
+    /// Leaves of the `setNow` [op] only that its task is in progress.
+    void keepOnlyDoing(OutboxOp op);
     OutboxOp makeOp(const QString &mutation, const std::optional<QString> &taskLocalId, QJsonObject args, qint64 now,
                     const std::optional<QString> &clientId = std::nullopt);
     void changed();

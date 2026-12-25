@@ -59,7 +59,7 @@ struct ConvexRemoteTests {
         server.expireTokens()
         guard case .applied = await remote.send(mutation: Mutations.add, args: ["title": "Second"]) else { Issue.record("not applied"); return }
         let bearers = server.requests.filter { $0.path == "/api/mutation" }.map(\.bearer)
-        #expect(bearers == ["jwt-1", "jwt-1", "jwt-2"])
+        #expect(bearers == ["jwt-srv-1", "jwt-srv-1", "jwt-srv-2"])
         #expect(server.allTasks.count == 2)
     }
 
@@ -387,7 +387,7 @@ struct SyncEngineTests {
         #expect(try await repo.task(id) == nil)
     }
 
-    @Test func tasksOfAnotherDeploymentLeaveAndSyncGoesOn() async throws {
+    @Test func theOnlyTaskOfAnotherDeploymentIsSentToThisOneAndSyncGoesOn() async throws {
         let (repo, engine, _) = try setUp()
         let id = server.addElsewhere("From the old server")
         await engine.round()
@@ -396,7 +396,8 @@ struct SyncEngineTests {
         server.becomeAnotherDeployment()
         let kept = server.addElsewhere("From the new server")
         guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
-        #expect(try await repo.task(id) == nil)
+        #expect(try await repo.task(id)?.title == "From the old server")
+        #expect(server.task(titled: "From the old server") != nil)
         #expect(try await repo.task(kept)?.title == "From the new server")
     }
 

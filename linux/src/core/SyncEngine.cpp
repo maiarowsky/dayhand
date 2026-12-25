@@ -8,6 +8,18 @@ using namespace Qt::StringLiterals;
 
 namespace dayhand {
 
+namespace {
+
+/// What a snapshot that could not be read says about the connection.
+SyncStatus failure(const SnapshotSource::Result &read)
+{
+    if (read.unauthorized)
+        return {SyncStatus::Kind::SignedOut, 0, {}};
+    return {SyncStatus::Kind::Offline, 0, read.reason};
+}
+
+} // namespace
+
 OutboxProcessor::OutboxProcessor(TaskRepository &store, MutationSender &sender, int maxOps)
     : store(store)
     , sender(sender)
@@ -17,25 +29,42 @@ OutboxProcessor::OutboxProcessor(TaskRepository &store, MutationSender &sender, 
 
 DrainResult OutboxProcessor::drain()
 {
-    QSet<qint64> failed;
+    QSet<qint64> skipped;
+    bool failed = false;
     bool afterFailure = false;
-    for (int sent = 0; sent < maxOps; ++sent) {
-        const auto op = next(failed, afterFailure);
+    int decided = 0;
+    while (decided < maxOps) {
+        const auto op = next(skipped, afterFailure);
         if (!op)
-            return failed.isEmpty() ? DrainResult::Done : DrainResult::RetryLater;
+            return failed ? DrainResult::RetryLater : DrainResult::Done;
+        if (op->taskLocalId && op->mutation != Mutations::add && !store.serverIdOf(*op->taskLocalId)) {
+            // The server lost this task: its changes wait until another device sends it again.
+            skipped.insert(op->seq);
+            continue;
+        }
         const auto args = argsFor(*op);
         if (!args) {
-            // "task never reached the server": its add was refused or lost for good.
             store.reject(*op);
+            ++decided;
             continue;
         }
         const SendResult result = sender.send(op->mutation, *args);
         switch (result.kind) {
         case SendResult::Kind::Applied:
             store.acknowledge(*op, result.value);
+            ++decided;
             break;
         case SendResult::Kind::Rejected:
+            if (const QString id = (*args)[u"taskId"].toString();
+                !id.isEmpty() && RemoteJson::isTaskNotFound(result.message, id)) {
+                store.recordFailure(*op, result.message);
+                skipped.insert(op->seq);
+                failed = true;
+                afterFailure = false;
+                continue;
+            }
             store.reject(*op);
+            ++decided;
             break;
         case SendResult::Kind::Unauthorized:
             store.recordFailure(*op, u"unauthorized"_s);
@@ -44,7 +73,8 @@ DrainResult OutboxProcessor::drain()
             store.recordFailure(*op, result.message);
             if (afterFailure)
                 return DrainResult::RetryLater;
-            failed.insert(op->seq);
+            skipped.insert(op->seq);
+            failed = true;
             break;
         }
         afterFailure = result.kind == SendResult::Kind::Failed;
@@ -52,9 +82,9 @@ DrainResult OutboxProcessor::drain()
     return store.next() ? DrainResult::MoreLeft : DrainResult::Done;
 }
 
-std::optional<OutboxOp> OutboxProcessor::next(const QSet<qint64> &failed, bool afterFailure) const
+std::optional<OutboxOp> OutboxProcessor::next(const QSet<qint64> &skipped, bool afterFailure) const
 {
-    if (failed.isEmpty())
+    if (skipped.isEmpty())
         return store.next();
     std::optional<OutboxOp> chosen;
     QSet<QString> queues;
@@ -64,7 +94,7 @@ std::optional<OutboxOp> OutboxProcessor::next(const QSet<qint64> &failed, bool a
         if (queues.contains(queue))
             continue;
         queues.insert(queue);
-        if (failed.contains(op.seq) || (chosen && chosen->attempts <= op.attempts))
+        if (skipped.contains(op.seq) || (chosen && chosen->attempts <= op.attempts))
             continue;
         chosen = op;
         if (!afterFailure)
@@ -81,10 +111,7 @@ std::optional<QJsonValue> OutboxProcessor::argsFor(const OutboxOp &op) const
     QJsonObject args = stored.toObject();
     if (!op.taskLocalId || op.mutation == Mutations::add)
         return QJsonValue(args);
-    const auto serverId = store.serverIdOf(*op.taskLocalId);
-    if (!serverId)
-        return std::nullopt;
-    args.insert(u"taskId", *serverId);
+    args.insert(u"taskId", json::orNull(store.serverIdOf(*op.taskLocalId)));
     return QJsonValue(args);
 }
 
@@ -100,6 +127,13 @@ SyncEngine::SyncEngine(TaskRepository &repository, MutationSender &sender, Snaps
 SyncStatus SyncEngine::round()
 {
     try {
+        if (repository.planUnknown()) {
+            const SnapshotSource::Result read = source.snapshot({});
+            if (!read.snapshot)
+                return failure(read);
+            if (!repository.recognizePlan(*read.snapshot))
+                return {SyncStatus::Kind::Offline, 0, unknownPlan};
+        }
         OutboxProcessor processor(repository, sender);
         DrainResult drained = processor.drain();
         while (drained == DrainResult::MoreLeft)
@@ -113,15 +147,16 @@ SyncStatus SyncEngine::round()
                 knownTaskIds.append(*task.serverId);
         }
         const SnapshotSource::Result read = source.snapshot(knownTaskIds);
-        if (read.unauthorized)
-            return {SyncStatus::Kind::SignedOut, 0, {}};
         if (!read.snapshot)
-            return {SyncStatus::Kind::Offline, 0, read.reason};
-        repository.apply(*read.snapshot);
+            return failure(read);
+        if (!repository.apply(*read.snapshot))
+            return {SyncStatus::Kind::Offline, 0, unknownPlan};
         if (drained == DrainResult::RetryLater) {
-            const auto waiting = repository.next();
-            const QString reason = waiting && waiting->lastError ? *waiting->lastError : u"a change could not be sent"_s;
-            return {SyncStatus::Kind::Offline, 0, reason};
+            const QList<OutboxOp> held = repository.heldOps();
+            for (const OutboxOp &waiting : repository.pendingOps()) {
+                if (!held.contains(waiting))
+                    return {SyncStatus::Kind::Offline, 0, waiting.lastError.value_or(u"a change could not be sent"_s)};
+            }
         }
         return {SyncStatus::Kind::Synced, clock(), {}};
     } catch (const StoreError &error) {

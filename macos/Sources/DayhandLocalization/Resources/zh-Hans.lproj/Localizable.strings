@@ -744,8 +744,14 @@
 	<string>不接收新任务；其中的任务保留不变。</string>
 	<key>This Mac</key>
 	<string>这台 Mac</string>
+	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac.</key>
+	<string>这台 Mac 上是 %1$@ 的计划。连接到 %2$@ 会用那里的计划替换它，并从这台 Mac 上移除 %3$@。</string>
 	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac. What reached %@ stays there.</key>
 	<string>这台 Mac 上是 %1$@ 的计划。连接到 %2$@ 会用那里的计划替换它，并从这台 Mac 上移除 %3$@。已同步到 %4$@ 的内容会保留在那里。</string>
+	<key>This server does not know this plan. Your tasks stay on this Mac.</key>
+	<string>此服务器不认识这份计划。你的任务仍保留在这台 Mac 上。</string>
+	<key>This server no longer has some of these tasks. The only copy is on this Mac, and connecting to another server deletes it.</key>
+	<string>此服务器上已没有其中的部分任务。唯一的副本在这台 Mac 上，连接到其他服务器会将其删除。</string>
 	<key>This version</key>
 	<string>当前版本</string>
 	<key>Tick %@</key>

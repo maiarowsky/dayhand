@@ -183,6 +183,10 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
         lock.locked { requests.filter { $0.path == "/api/mutation" }.compactMap { $0.body["path"]?.string } }
     }
 
+    func queriesSent() -> [String] {
+        lock.locked { requests.filter { $0.path == "/api/query" }.compactMap { $0.body["path"]?.string } }
+    }
+
     func expireTokens() { lock.locked { validJwts.removeAll() } }
 
     // MARK: Auth
@@ -201,7 +205,7 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
         guard !revoked, body["deviceToken"]?.string == Self.deviceToken else {
             return HTTPReply(status: 401, json: ["error": "invalid_grant", "error_description": "The code or token is not valid"])
         }
-        let jwt = "jwt-\(nextJwt)"
+        let jwt = "jwt-\(idPrefix)-\(nextJwt)"
         nextJwt += 1
         validJwts.insert(jwt)
         return HTTPReply(status: 200, json: ["token": .string(jwt), "tokenType": "Bearer", "expiresIn": 3600, "expiresAt": .of(clock() + 3_600_000)])
@@ -292,8 +296,12 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
             }
             settings = .object(next)
             value = settings
+        case "app:setNow" where args["taskId"]?.isNull == true:
+            for id in order where tasks[id]?["isNow"]?.bool == true { change(id, action: "setNow") { $0["isNow"] = false } }
+            value = .null
         default:
-            guard let id = args["taskId"]?.string, tasks[id] != nil else { return refusal("not_found", "Task not found") }
+            let id = args["taskId"]?.string ?? ""
+            guard tasks[id] != nil else { return refusal("not_found", "Task \(id) not found") }
             if tasks[id]?["deletedAt"] != nil, path != "app:restore" {
                 return refusal("invalid_argument", "Task is in the trash; restore it first")
             }

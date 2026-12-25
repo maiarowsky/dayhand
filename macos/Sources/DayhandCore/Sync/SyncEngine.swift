@@ -1,3 +1,4 @@
+import DayhandLocalization
 import Foundation
 
 /// What the server connection is doing, for the status line on Today and in the menu bar.
@@ -15,7 +16,8 @@ public enum SyncStatus: Hashable, Sendable {
  * Keeps the local database and the server in step while the app runs, one round at a time: send the outbox in order
  * (`OutboxProcessor`), then read the whole plan and merge it (`SnapshotMerger`). Automatic rounds back off from
  * 60 to 300 seconds while unchanged (300 in the background); every local change ([poke]) runs at once. Sending and reading
- * never overlap, so a snapshot is always taken after the changes before it were sent. The project calls
+ * never overlap, so a snapshot is always taken after the changes before it were sent. A server found not to know the
+ * plan is only read, without asking about each task again, until it lists one of them. The project calls
  * (`ProjectCalls.swift`) take turns with the rounds the same way, so no snapshot straddles a project change.
  */
 public actor SyncEngine {
@@ -24,6 +26,10 @@ public actor SyncEngine {
     @usableFromInline static let clockOrigin = ContinuousClock.now
     /// The failure of a request that never left the Mac (no network), the only one retried sooner.
     static let noNetwork = PairingAPI.reason(URLError(.notConnectedToInternet))
+    /// The server answers but has none of the tasks this Mac had from a server: nothing is removed or sent.
+    public static let unknownPlan = "unknown plan"
+    /// [unknownPlan] in words.
+    public static var unknownPlanText: String { tr("This server does not know this plan. Your tasks stay on this Mac.") }
 
     let repository: TaskRepository
     let sender: MutationSender
@@ -181,32 +187,48 @@ public actor SyncEngine {
 
     private func sendAndRead() async -> (SyncStatus, Bool) {
         do {
-            let processor = OutboxProcessor(store: repository, sender: sender)
-            var drained = try await processor.drain()
-            while drained == .moreLeft { drained = try await processor.drain() }
-            switch drained {
-            case .unauthorized: return (.signedOut, false)
-            case .retryLater:
-                // Read anyway: changes made elsewhere still show, and the waiting ones keep their fields.
-                break
-            case .done, .moreLeft: break
-            }
-            let knownTaskIds = try await repository.allTasks().compactMap(\.serverId)
-            switch await source.snapshot(knownTaskIds: knownTaskIds) {
-            case .success(let snapshot):
-                let changed = try await repository.apply(snapshot)
-                if drained == .retryLater {
-                    let waiting = try await repository.next()
-                    return (.offline(waiting?.lastError ?? "a change could not be sent"), changed)
+            if try await repository.planUnknown() {
+                switch await source.snapshot(knownTaskIds: []) {
+                case .success(let snapshot):
+                    guard try await repository.recognizePlan(in: snapshot) else { return (.offline(Self.unknownPlan), false) }
+                case .failure(let error):
+                    return (Self.status(error), false)
                 }
-                return (.synced(at: Clock.nowMs()), changed)
-            case .failure(.unauthorized):
-                return (.signedOut, false)
-            case .failure(.failed(let reason)):
-                return (.offline(reason), false)
             }
+            var anyChanged = false
+            for pass in 0..<2 {
+                let processor = OutboxProcessor(store: repository, sender: sender)
+                var drained = try await processor.drain()
+                while drained == .moreLeft { drained = try await processor.drain() }
+                switch drained {
+                case .unauthorized: return (.signedOut, anyChanged)
+                case .retryLater, .done, .moreLeft: break
+                }
+                let knownTaskIds = try await repository.allTasks().compactMap(\.serverId)
+                switch await source.snapshot(knownTaskIds: knownTaskIds) {
+                case .success(let snapshot):
+                    let (changed, requeued, planUnknown) = try await repository.applySnapshot(snapshot)
+                    if planUnknown { return (.offline(Self.unknownPlan), anyChanged) }
+                    anyChanged = anyChanged || changed
+                    if requeued && pass == 0 { continue }
+                    if drained == .retryLater, let waiting = try await repository.next() {
+                        return (.offline(waiting.lastError ?? "a change could not be sent"), anyChanged)
+                    }
+                    return (.synced(at: Clock.nowMs()), anyChanged)
+                case .failure(let error):
+                    return (Self.status(error), anyChanged)
+                }
+            }
+            return (.synced(at: Clock.nowMs()), anyChanged)
         } catch {
             return (.offline(String(describing: type(of: error))), false)
+        }
+    }
+
+    private static func status(_ error: FeedError) -> SyncStatus {
+        switch error {
+        case .unauthorized: return .signedOut
+        case .failed(let reason): return .offline(reason)
         }
     }
 }

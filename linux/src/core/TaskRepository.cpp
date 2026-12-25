@@ -17,6 +17,10 @@ namespace dayhand {
 namespace {
 
 const QString settingsKey = u"settings"_s;
+const QString lastSnapshotKey = u"lastSnapshotAt"_s;
+const QString planUnknownKey = u"planUnknown"_s;
+const QString yes = u"true"_s;
+const QString no = u"false"_s;
 
 QString titleError()
 {
@@ -280,20 +284,113 @@ void TaskRepository::updateSettings(const QJsonObject &patch)
     changed();
 }
 
-void TaskRepository::apply(const Snapshot &snapshot)
+QSet<QString> TaskRepository::lostTasks() const
+{
+    QSet<QString> lost;
+    for (const TaskItem &task : db.tasks()) {
+        if (!task.serverId)
+            lost.insert(task.localId);
+    }
+    for (const OutboxOp &op : db.pendingOps()) {
+        if (op.mutation == Mutations::add && op.taskLocalId)
+            lost.remove(*op.taskLocalId);
+    }
+    return lost;
+}
+
+QList<OutboxOp> TaskRepository::heldOps() const
+{
+    const QSet<QString> lost = lostTasks();
+    QList<OutboxOp> held;
+    for (const OutboxOp &op : db.pendingOps()) {
+        if (op.taskLocalId && lost.contains(*op.taskLocalId))
+            held.append(op);
+    }
+    return held;
+}
+
+bool TaskRepository::holdsOnlyCopies() const
+{
+    return planUnknown() || !lostTasks().isEmpty();
+}
+
+bool TaskRepository::apply(const Snapshot &snapshot)
 {
     const qint64 now = hooks.clock();
     Transaction transaction(db);
+    const QList<TaskItem> allLocal = db.tasks();
+    if (snapshot.lacksPlanOf(allLocal)) {
+        db.setMeta(planUnknownKey, yes);
+        db.setMeta(lastSnapshotKey, QString::number(now));
+        transaction.commit();
+        return false;
+    }
+    std::optional<qint64> lastSnapshot;
+    if (const auto stored = db.meta(lastSnapshotKey)) {
+        bool ok = false;
+        const qint64 value = stored->toLongLong(&ok);
+        if (ok)
+            lastSnapshot = value;
+    }
+    const bool withinTrashWindow = !lastSnapshot || (now - *lastSnapshot < trashRetentionMs);
+    for (TaskItem task : snapshot.missingFrom(allLocal)) {
+        if (task.inTrash() || (task.serverUpdatedAt && !withinTrashWindow)) {
+            db.removeOpsOf(task.localId);
+            db.removeTask(task.localId);
+            continue;
+        }
+        // The client id under which a device with the full copy sends it again.
+        if (!task.clientId)
+            task.clientId = task.serverId;
+        task.serverId.reset();
+        task.serverUpdatedAt.reset();
+        task.isNow = false;
+        db.save(task);
+    }
+    bool nowTakenBack = false;
+    for (const OutboxOp &op : heldOps()) {
+        if (op.mutation != Mutations::setNow)
+            continue;
+        keepOnlyDoing(op);
+        nowTakenBack = true;
+    }
     const QList<OutboxOp> pending = db.pendingOps();
-    const MergePlan plan = SnapshotMerger::merge(db.tasks(), pending, snapshot.tasks, now);
+    QList<TaskItem> local = db.tasks();
+    if (nowTakenBack) {
+        for (TaskItem &task : local)
+            task.serverUpdatedAt.reset();
+    }
+    const MergePlan plan = SnapshotMerger::merge(local, pending, snapshot.tasks, now);
     // Deletes first: a task purged on the server frees its serverId before another row could take it.
     for (const QString &localId : plan.deletes)
         db.removeTask(localId);
+    const bool nowOnServer = std::any_of(plan.upserts.begin(), plan.upserts.end(),
+                                         [](const TaskItem &task) { return task.isNow; });
+    for (TaskItem task : nowOnServer ? db.nowTasks() : QList<TaskItem>()) {
+        task.isNow = false;
+        db.save(task);
+    }
     for (const TaskItem &task : plan.upserts)
         db.save(task);
     const ReminderSettings merged = SnapshotMerger::mergeSettings(settings(), pending, snapshot.settings);
     db.setMeta(settingsKey, json::encode(RemoteJson::settingsJson(merged).toObject()));
+    db.setMeta(lastSnapshotKey, QString::number(now));
     transaction.commit();
+    return true;
+}
+
+bool TaskRepository::planUnknown() const
+{
+    return db.meta(planUnknownKey) == yes;
+}
+
+bool TaskRepository::recognizePlan(const Snapshot &snapshot)
+{
+    db.setMeta(lastSnapshotKey, QString::number(hooks.clock()));
+    if (!snapshot.listsAnyOf(db.tasks()))
+        return false;
+    db.setMeta(planUnknownKey, no);
+    return true;
 }
 
 std::optional<QString> TaskRepository::serverIdOf(const QString &taskLocalId) const
@@ -329,17 +426,21 @@ void TaskRepository::recordFailure(const OutboxOp &op, const QString &reason)
 
 void TaskRepository::overtakeNow(qint64 seq)
 {
-    for (OutboxOp op : db.pendingOps()) {
+    for (const OutboxOp &op : db.pendingOps()) {
         if (op.mutation != Mutations::setNow || op.seq >= seq)
             continue;
-        if (!op.taskLocalId) {
+        if (op.taskLocalId)
+            keepOnlyDoing(op);
+        else
             db.removeOp(op.seq);
-            continue;
-        }
-        op.mutation = Mutations::setStatus;
-        op.argsJson = json::encode(QJsonObject{{u"status"_s, statusWire(TaskStatus::Doing)}, {u"clientId"_s, op.clientId}});
-        db.update(op);
     }
+}
+
+void TaskRepository::keepOnlyDoing(OutboxOp op)
+{
+    op.mutation = Mutations::setStatus;
+    op.argsJson = json::encode(QJsonObject{{u"status"_s, statusWire(TaskStatus::Doing)}, {u"clientId"_s, op.clientId}});
+    db.update(op);
 }
 
 void TaskRepository::reject(const OutboxOp &op)

@@ -13,8 +13,11 @@
     <!-- Connecting to another server than the one whose plan is on the phone -->
     <string name="replace_title">Zastąpić plan na tym telefonie?</string>
     <string name="replace_text">Na tym telefonie jest plan z %1$s. Połączenie z %2$s zastąpi go planem stamtąd i usunie z telefonu: %3$s. To, co dotarło do %1$s, tam zostaje.</string>
+    <string name="replace_text_lost">Na tym telefonie jest plan z %1$s. Połączenie z %2$s zastąpi go planem stamtąd i usunie z telefonu: %3$s.</string>
+    <string name="replace_only_copies">Ten serwer nie ma już części tych zadań. Jedyna ich kopia jest na tym telefonie, a połączenie z innym serwerem ją usunie.</string>
     <string name="replace_pending">Niewysłane jeszcze do %2$s zmiany przepadną (%1$s).</string>
     <string name="replace_keep">Aby je zachować, najpierw zapisz kopię (Ustawienia → Dane → Kopia zapasowa) albo połącz się znów z %1$s.</string>
+    <string name="replace_keep_backup">Aby je zachować, najpierw zapisz kopię (Ustawienia → Dane → Kopia zapasowa).</string>
     <string name="replace_confirm">Zastąp i połącz</string>
     <plurals name="replace_tasks">
         <item quantity="one">%d zadanie</item>

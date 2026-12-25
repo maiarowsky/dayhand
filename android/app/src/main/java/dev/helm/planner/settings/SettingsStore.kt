@@ -148,6 +148,25 @@ class SettingsStore(context: Context, private val systemZone: () -> String = { Z
         dataStore.edit { it[KEY_REMINDER_MINUTES] = encodeMinutes(minutes) }
     }
 
+    suspend fun lastSnapshotAt(): Long? = dataStore.data.first()[KEY_LAST_SNAPSHOT]
+
+    suspend fun setLastSnapshotAt(at: Long) {
+        dataStore.edit { it[KEY_LAST_SNAPSHOT] = at }
+    }
+
+    suspend fun planUnknown(): Boolean = dataStore.data.first()[KEY_PLAN_UNKNOWN] ?: false
+
+    suspend fun setPlanUnknown(unknown: Boolean) {
+        dataStore.edit { it[KEY_PLAN_UNKNOWN] = unknown }
+    }
+
+    suspend fun clearSnapshotState() {
+        dataStore.edit {
+            it.remove(KEY_LAST_SNAPSHOT)
+            it.remove(KEY_PLAN_UNKNOWN)
+        }
+    }
+
     /**
      * The settings from a server snapshot. With [keepLocalChanges] (a settings change still waits
      * in the outbox) only the time zone is taken, so the snapshot does not undo the user's change.
@@ -216,6 +235,8 @@ class SettingsStore(context: Context, private val systemZone: () -> String = { Z
         private val KEY_TIMEZONE = stringPreferencesKey("timezone")
         private val KEY_PHONE_TIMEZONE = stringPreferencesKey("phone_timezone")
         private val KEY_LAST_BACKUP = longPreferencesKey("last_backup_at")
+        private val KEY_LAST_SNAPSHOT = longPreferencesKey("last_snapshot_at")
+        private val KEY_PLAN_UNKNOWN = booleanPreferencesKey("plan_unknown")
         private val KEY_SUMMARY_TIME = stringPreferencesKey("summary_time")
         private val KEY_REMINDER_MINUTES = stringPreferencesKey("reminder_minutes")
         private val KEY_SERVER_URL = stringPreferencesKey("server_url")

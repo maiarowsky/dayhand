@@ -24,9 +24,17 @@ is the basic one (MVP); installing it and setting it up on Omarchy/Hyprland is i
   **Archive** and **Move to Trash** keep the selected details open; a trashed task is read-only until **Restore**.
   Per-task reminder/repeat/link editors are not part of this version.
 - **Trash**: **⋯ → Trash** lists deleted tasks, newest deletion first, with the permanent-deletion date (30 days
-  after deletion) and **Restore**. **Back** returns to Today; the server's next snapshot removes purged tasks (a
-  known task missing from both the active list and the trash is read once more with `app:getTask` first, since it
-  may have been restored or trashed between the two queries).
+  after deletion) and **Restore**. **Back** returns to Today; the server's next snapshot removes tasks purged from
+  the trash (a known task missing from both the active list and the trash is read once more with `app:getTask` first,
+  since it may have been restored or trashed between the two queries). An active task confirmed missing (`not_found`)
+  within 30 days of the last snapshot—for example after a server rollback—is kept with its waiting changes rather than
+  deleted. This app does not hold the whole task (project, criteria, agent plan, block reason), so it does not send it
+  again: the phone or a Mac does, and the waiting changes follow. If you only use a Linux computer, the tasks stay on
+  it but do not return to the server on their own, and one moved to the trash meanwhile stays in the trash here. When
+  the server has none of the two or more tasks this computer had from a server (it was emptied or replaced), nothing
+  is removed or sent, and the status line says that this server does not know this plan; every change waits until the
+  server lists one of those tasks again. Only the round that finds this out may still send changes that were already
+  waiting.
 - **Quick add** at the top of Today and as a small window of its own for a keyboard binding
   (`dayhand-qt --quick-add`). A date phrase at the end of the line sets the day and time, with the grammar of
   `dayhand` (`cli/src/when/parse.ts`): "Call the accountant fri 2pm", "Pay rent the 1st". The line below the field
@@ -37,13 +45,16 @@ is the basic one (MVP); installing it and setting it up on Omarchy/Hyprland is i
 - **Connect** with a code from `dayhand pair`, typed or from a `dayhand://pair?…` link (also `helm://pair?…` from
   older versions). **Not now** keeps everything on this computer until a server is connected. Before it uses a code
   for another server than the one whose plan is here, the app says how many tasks go from this computer and how many
-  changes are not sent yet: **Cancel** leaves the plan, the changes and the connection as they are, **Replace and
-  Connect** clears the plan and the changes and only then connects. When something is added while the app is
-  connecting, it clears nothing and stays with the previous server. The same server is not asked about.
+  changes are not sent yet, and warns when the previous server lacks some of the tasks: **Cancel** leaves the plan,
+  the changes and the connection as they are, **Replace and Connect** clears the plan and the changes and only then
+  connects. When something is added while the app is connecting, it clears nothing and stays with the previous
+  server. The same server is not asked about.
 - **Offline first**: every change is in the local SQLite database and the outbox at once; the screens never wait
   for the network. Changes go to the server in order when it can be reached, every 15 seconds and after each change.
-  A change leaves the outbox only when the server applied it or refused it with a known error code. One that fails in
-  any other way stays for a later try, and only later changes of the same task (or of the settings) wait behind it.
+  A change leaves the outbox only when the server applied it or refused it with a known error code; a change to a task
+  the server does not have stays until a snapshot shows whether the task was purged or lost (**Trash** above). One that
+  fails in any other way stays for a later try, and only later changes of the same task (or of the settings) wait
+  behind it.
 - **Reminders and the morning summary** as desktop notifications (`org.freedesktop.Notifications`), worked out from
   the local database with the Android app's rules. A reminder's **Done** completes the task; a click opens Dayhand.
   **⋯ → Settings…** changes the summary's hour and minute (05:00 by default) and the default reminders: at the time,

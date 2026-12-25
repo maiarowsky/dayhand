@@ -161,6 +161,8 @@ enum Formatting {
             return projectSupport.requirement ?? (pending > 0 ? tr("Sending \(pending) changes…") : nil)
         case .signedOut:
             return tr("The server signed this Mac out. Connect again with a new code; your tasks stay here.")
+        case .offline(SyncEngine.unknownPlan):
+            return SyncEngine.unknownPlanText
         case .offline(let reason):
             let base = pending > 0 ? tr("Offline: \(pending) changes wait for the server.") : tr("Cannot reach the server.")
             return reason.hasPrefix("HTTP 5") ? base + " " + tr("The server has a problem.") : base

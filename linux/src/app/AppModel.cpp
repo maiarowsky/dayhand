@@ -140,7 +140,7 @@ QVariantMap AppModel::daySummary() const
 
 QString AppModel::statusText() const
 {
-    return Formatting::status(status, pending, offlineMode()).value_or(QString());
+    return Formatting::status(status, pending - held, offlineMode()).value_or(QString());
 }
 
 bool AppModel::offlineMode() const
@@ -261,6 +261,8 @@ void AppModel::reload()
         QList<TaskItem> tasks = repository->allTasks();
         const ReminderSettings settings = repository->settings();
         const qint64 waiting = repository->pendingCount();
+        const qint64 waitingHeld = repository->heldOps().size();
+        onlyCopies = repository->holdsOnlyCopies();
         const TodaySections next = dayhand::todaySections(tasks, clock(), settings.timezone);
         const TodayOverview nextOverview = dayhand::todayOverview(tasks, next);
         const bool settingsMoved = settings != reminderSettings;
@@ -274,8 +276,9 @@ void AppModel::reload()
             shownGreeting = nextGreeting;
             emit sectionsChanged();
         }
-        if (waiting != pending) {
+        if (waiting != pending || waitingHeld != held) {
             pending = waiting;
+            held = waitingHeld;
             emit statusChanged();
         }
         if (settingsMoved)
@@ -520,6 +523,16 @@ QString AppModel::replaceQuestion() const
         return {};
     const QString oldServer = QUrl(asked->plan.oldServer).authority();
     const QString newServer = QUrl(asked->plan.newServer).authority();
+    if (onlyCopies) {
+        QString text = tr("This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and "
+                          "removes %n task(s) from this computer.", nullptr, int(allTasks.size()))
+                           .arg(oldServer, newServer);
+        text += u"\n\n"_s + tr("This server no longer has some of these tasks. The only copy is on this computer, and "
+                             "connecting to another server deletes it.");
+        if (pending > 0)
+            text += u"\n\n"_s + tr("%n change(s) not sent to %1 yet will be lost.", nullptr, int(pending)).arg(oldServer);
+        return text;
+    }
     QString text = tr("This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes "
                       "%n task(s) from this computer. What reached %1 stays there.", nullptr, int(allTasks.size()))
                        .arg(oldServer, newServer);
