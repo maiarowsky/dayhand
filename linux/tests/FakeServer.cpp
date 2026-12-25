@@ -259,7 +259,7 @@ QJsonObject FakeServer::add(const QJsonObject &args)
     QJsonObject task{{u"id"_s, id}, {u"title"_s, args[u"title"]}, {u"status"_s, u"todo"_s}, {u"isNow"_s, false},
                      {u"links"_s, QJsonArray()}, {u"checklist"_s, QJsonArray()},
                      {u"createdAt"_s, clock()}, {u"updatedAt"_s, clock()}};
-    for (const char16_t *key : {u"note", u"dueDate", u"dueTime", u"clientId"}) {
+    for (const char16_t *key : {u"note", u"dueDate", u"dueTime", u"clientId", u"acceptance", u"plan", u"projectId"}) {
         if (args.contains(QStringView(key)))
             task.insert(QStringView(key), args[QStringView(key)]);
     }

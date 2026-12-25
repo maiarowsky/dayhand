@@ -250,6 +250,29 @@ struct ServerRollbackTests {
         #expect(try await repo.allTasks().map(\.title).sorted() == expected)
         #expect(try await repo.pendingOps().isEmpty)
     }
+
+    @Test func tasksHeldForMoreThan30DaysStayWhenTheServerKnowsOneOfThemAgain() async throws {
+        let address = SwitchingTransport(server)
+        let (repo, engine) = try setUp(transport: address)
+        _ = server.addElsewhere("First")
+        let second = server.addElsewhere("Second")
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+
+        let other = FakeServer()
+        other.becomeAnotherDeployment()
+        address.server = other
+        #expect(await engine.round() == .offline(SyncEngine.unknownPlan))
+        try await repo.rename(second, to: "Second, edited")
+        clock.advance(31 * Self.dayMs)
+        #expect(await engine.round() == .offline(SyncEngine.unknownPlan))
+
+        server.purge(second)
+        address.server = server
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+        #expect(try await repo.allTasks().map(\.title).sorted() == ["First", "Second, edited"])
+        #expect(server.allTasks.compactMap { $0["title"]?.string }.sorted() == ["First", "Second, edited"])
+        #expect(try await repo.pendingOps().isEmpty)
+    }
 }
 
 /// One address behind which the server can be exchanged for another.

@@ -102,9 +102,9 @@ QJsonValue settingsJson(const ReminderSettings &settings);
 Snapshot snapshot(const QJsonValue &active, const QJsonValue &trash, const QJsonValue &settings);
 /// The `{code}` a ConvexError carries in its data, e.g. `unauthenticated`.
 QString errorCode(const QJsonValue &data);
-/// The server refused a task call because it has no such task, or the id is one of another deployment (`loadTask` in
-/// `convex/lib/core.ts`).
-bool isTaskNotFound(const QString &message);
+/// The server refused a call for the task [id] because it has no such task, or the id is one of another deployment
+/// (`loadTask` in `convex/lib/core.ts`).
+bool isTaskNotFound(const QString &message, const QString &id);
 
 } // namespace RemoteJson
 } // namespace dayhand

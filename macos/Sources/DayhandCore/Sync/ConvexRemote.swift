@@ -75,7 +75,7 @@ public struct ConvexRemote: MutationSender, SnapshotSource, QueryRunner {
                     return .failure(.failed("unreadable task"))
                 }
                 if value["task"]?["proposedAt"]?.double == nil || task.deletedAt != nil { snapshot.tasks.append(task) }
-            case .rejected(let message) where RemoteJSON.isTaskNotFound(message):
+            case .rejected(let message) where RemoteJSON.isTaskNotFound(message, id: id):
                 snapshot.unknownTaskIds.insert(id)
             case let other:
                 return .failure(Self.feedError(other))

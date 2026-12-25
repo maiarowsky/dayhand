@@ -161,10 +161,9 @@ QString errorCode(const QJsonValue &data)
     return data[u"code"].toString();
 }
 
-bool isTaskNotFound(const QString &message)
+bool isTaskNotFound(const QString &message, const QString &id)
 {
-    return message == u"Task not found"_s || (message.contains(u"Task "_s) && message.contains(u" not found"_s))
-        || message.contains(u"taskId must be a task id"_s);
+    return message.contains(u"Task %1 not found"_s.arg(id)) || message.contains(u"taskId must be a task id"_s);
 }
 
 } // namespace dayhand::RemoteJson

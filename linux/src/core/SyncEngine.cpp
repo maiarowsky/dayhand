@@ -36,9 +36,13 @@ DrainResult OutboxProcessor::drain()
         const auto op = next(failed, afterFailure);
         if (!op)
             return failed.isEmpty() ? DrainResult::Done : DrainResult::RetryLater;
+        if (op->taskLocalId && op->mutation != Mutations::add && !store.serverIdOf(*op->taskLocalId)) {
+            // The server lost this task: its changes wait until another device sends it again.
+            failed.insert(op->seq);
+            continue;
+        }
         const auto args = argsFor(*op);
         if (!args) {
-            // "task never reached the server": its add was refused or lost for good.
             store.reject(*op);
             ++decided;
             continue;
@@ -50,7 +54,8 @@ DrainResult OutboxProcessor::drain()
             ++decided;
             break;
         case SendResult::Kind::Rejected:
-            if (op->taskLocalId && op->mutation != Mutations::add && RemoteJson::isTaskNotFound(result.message)) {
+            if (const QString id = (*args)[u"taskId"].toString();
+                !id.isEmpty() && RemoteJson::isTaskNotFound(result.message, id)) {
                 store.recordFailure(*op, result.message);
                 failed.insert(op->seq);
                 afterFailure = false;
@@ -103,10 +108,7 @@ std::optional<QJsonValue> OutboxProcessor::argsFor(const OutboxOp &op) const
     QJsonObject args = stored.toObject();
     if (!op.taskLocalId || op.mutation == Mutations::add)
         return QJsonValue(args);
-    const auto serverId = store.serverIdOf(*op.taskLocalId);
-    if (!serverId)
-        return std::nullopt;
-    args.insert(u"taskId", *serverId);
+    args.insert(u"taskId", json::orNull(store.serverIdOf(*op.taskLocalId)));
     return QJsonValue(args);
 }
 
@@ -129,34 +131,28 @@ SyncStatus SyncEngine::round()
             if (!repository.recognizePlan(*read.snapshot))
                 return {SyncStatus::Kind::Offline, 0, unknownPlan};
         }
-        for (int pass = 0; pass < 2; ++pass) {
-            OutboxProcessor processor(repository, sender);
-            DrainResult drained = processor.drain();
-            while (drained == DrainResult::MoreLeft)
-                drained = processor.drain();
-            if (drained == DrainResult::Unauthorized)
-                return {SyncStatus::Kind::SignedOut, 0, {}};
-            // On RetryLater the plan is read anyway: changes made elsewhere still show, and waiting ones keep their fields.
-            QStringList knownTaskIds;
-            for (const TaskItem &task : repository.allTasks()) {
-                if (task.serverId)
-                    knownTaskIds.append(*task.serverId);
+        OutboxProcessor processor(repository, sender);
+        DrainResult drained = processor.drain();
+        while (drained == DrainResult::MoreLeft)
+            drained = processor.drain();
+        if (drained == DrainResult::Unauthorized)
+            return {SyncStatus::Kind::SignedOut, 0, {}};
+        // On RetryLater the plan is read anyway: changes made elsewhere still show, and waiting ones keep their fields.
+        QStringList knownTaskIds;
+        for (const TaskItem &task : repository.allTasks()) {
+            if (task.serverId)
+                knownTaskIds.append(*task.serverId);
+        }
+        const SnapshotSource::Result read = source.snapshot(knownTaskIds);
+        if (!read.snapshot)
+            return failure(read);
+        if (!repository.apply(*read.snapshot))
+            return {SyncStatus::Kind::Offline, 0, unknownPlan};
+        if (drained == DrainResult::RetryLater) {
+            if (const auto waiting = repository.next()) {
+                const QString reason = waiting->lastError ? *waiting->lastError : u"a change could not be sent"_s;
+                return {SyncStatus::Kind::Offline, 0, reason};
             }
-            const SnapshotSource::Result read = source.snapshot(knownTaskIds);
-            if (!read.snapshot)
-                return failure(read);
-            const TaskRepository::SnapshotResult applied = repository.applySnapshot(*read.snapshot);
-            if (applied == TaskRepository::SnapshotResult::PlanUnknown)
-                return {SyncStatus::Kind::Offline, 0, unknownPlan};
-            if (applied == TaskRepository::SnapshotResult::Requeued && pass == 0)
-                continue;
-            if (drained == DrainResult::RetryLater) {
-                if (const auto waiting = repository.next()) {
-                    const QString reason = waiting->lastError ? *waiting->lastError : u"a change could not be sent"_s;
-                    return {SyncStatus::Kind::Offline, 0, reason};
-                }
-            }
-            return {SyncStatus::Kind::Synced, clock(), {}};
         }
         return {SyncStatus::Kind::Synced, clock(), {}};
     } catch (const StoreError &error) {

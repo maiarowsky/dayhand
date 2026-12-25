@@ -179,7 +179,7 @@ MergePlan merge(const QList<TaskItem> &local, const QList<OutboxOp> &pending, co
             plan.upserts.append(merged);
     }
     for (const TaskItem &task : local) {
-        if (seen.contains(task.localId) || dirty.hasChanges(task.localId))
+        if (!task.serverId || seen.contains(task.localId) || dirty.hasChanges(task.localId))
             continue;
         if (task.serverUpdatedAt || nowMs - task.updatedAt > unseenGraceMs)
             plan.deletes.append(task.localId);

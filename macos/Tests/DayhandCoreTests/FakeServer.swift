@@ -300,7 +300,8 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
             for id in order where tasks[id]?["isNow"]?.bool == true { change(id, action: "setNow") { $0["isNow"] = false } }
             value = .null
         default:
-            guard let id = args["taskId"]?.string, tasks[id] != nil else { return refusal("not_found", "Task not found") }
+            let id = args["taskId"]?.string ?? ""
+            guard tasks[id] != nil else { return refusal("not_found", "Task \(id) not found") }
             if tasks[id]?["deletedAt"] != nil, path != "app:restore" {
                 return refusal("invalid_argument", "Task is in the trash; restore it first")
             }

@@ -654,6 +654,8 @@ class TaskRepository(
     suspend fun applySnapshot(snapshot: RemoteEvent.Snapshot, cleared: Int = plansCleared): Boolean {
         val local = db.tasks().all()
         val asked = question.value?.serverIds.orEmpty()
+        // The time the tasks wait for an answer does not count towards the 30 days after which a missing one goes.
+        if (asked.isNotEmpty()) snapshotClock.recordSnapshot(clock())
         // Still the same answer: no need to look every task up again for each change on that server.
         if (asked.isNotEmpty() && MissingTasks.of(local, snapshot.tasks).map { it.serverId }.containsAll(asked)) return false
         val missing = MissingTasks.check(local, snapshot.tasks, taskQueries)
@@ -661,6 +663,7 @@ class TaskRepository(
             MissingTasks.Plan.SAME -> question.value = null
             MissingTasks.Plan.UNKNOWN -> {
                 question.value = PlanQuestion(missing.unknown, local.count { it.serverId in missing.unknown && !it.inTrash })
+                snapshotClock.recordSnapshot(clock())
                 return false
             }
             MissingTasks.Plan.UNSURE -> return false

@@ -216,11 +216,10 @@ public enum RemoteJSON {
         message.contains("extra field `projectId`")
     }
 
-    /// The server refused a task call because it has no such task, or the id is one of another deployment (`loadTask` in
-    /// `convex/lib/core.ts`).
-    public static func isTaskNotFound(_ message: String) -> Bool {
-        message == "Task not found" || (message.contains("Task ") && message.contains(" not found"))
-            || message.contains("taskId must be a task id")
+    /// The server refused a call for the task [id] because it has no such task, or the id is one of another deployment
+    /// (`loadTask` in `convex/lib/core.ts`).
+    public static func isTaskNotFound(_ message: String, id: String) -> Bool {
+        message.contains("Task \(id) not found") || message.contains("taskId must be a task id")
     }
 
     /**

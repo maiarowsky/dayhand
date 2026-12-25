@@ -27,9 +27,10 @@ is the basic one (MVP); installing it and setting it up on Omarchy/Hyprland is i
   after deletion) and **Restore**. **Back** returns to Today; the server's next snapshot removes tasks purged from
   the trash (a known task missing from both the active list and the trash is read once more with `app:getTask` first,
   since it may have been restored or trashed between the two queries). An active task confirmed missing (`not_found`)
-  within 30 days of the last snapshot—for example after a server rollback—is kept and queued to be sent again rather
-  than deleted. The task comes back, but without its project, and a project created after the backup has to be created
-  again. When the server has none of the two or more tasks this computer had from a server (it was emptied or
+  within 30 days of the last snapshot—for example after a server rollback—is kept with its waiting changes rather than
+  deleted. This app does not hold the whole task (project, criteria, agent plan, block reason), so it does not send it
+  again: the phone or a Mac does, and the waiting changes follow. If you only use a Linux computer, the tasks stay on
+  it but do not return to the server on their own. When the server has none of the two or more tasks this computer had from a server (it was emptied or
   replaced), nothing is removed or sent, and the status line says that this server does not know this plan; every
   change waits until the server lists one of those tasks again. Only the round that finds this out may still send
   changes that were already waiting.

@@ -132,6 +132,30 @@ class ServerRollbackTest {
         assertEquals(listOf("Kept"), server.titles)
     }
 
+    @Test fun tasksHeldForMoreThan30DaysStayWhenTheServerKnowsOneOfThemAgain() = runBlocking {
+        val first = server
+        first.make("First")
+        val second = first.make("Second")
+        receive()
+
+        // Another server answers at the same address, and the owner decides later.
+        server = FakeBackend("b")
+        receive()
+        repository.rename(idOf("Second"), "Second, edited")
+        now += 31L * DAY_MS
+        receive()
+        assertEquals(2, repository.planQuestion.value?.count)
+
+        first.purge(second)
+        server = first
+        repeat(2) { sync() }
+
+        assertNull(repository.planQuestion.value)
+        assertEquals(listOf("First", "Second, edited"), titles())
+        assertEquals(listOf("First", "Second, edited"), first.titles.sorted())
+        assertTrue(db.outbox().all().isEmpty())
+    }
+
     @Test fun theLastNowStaysWhenAnOlderNowTaskIsSentAgain() = runBlocking {
         server.make("Last now")
         val older = server.make("Older now")

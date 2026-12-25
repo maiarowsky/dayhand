@@ -101,7 +101,7 @@ public struct OutboxProcessor: Sendable {
             try await store.acknowledge(op, value: value)
             return .decided
         case .rejected(let message):
-            if op.mutation != Mutations.add, op.taskLocalId != nil, RemoteJSON.isTaskNotFound(message) {
+            if let id = args["taskId"]?.string, RemoteJSON.isTaskNotFound(message, id: id) {
                 try await store.recordFailure(op, reason: message)
                 return .taskMissing
             }

@@ -341,13 +341,14 @@ public final class TaskRepository: Sendable {
 
     /// Applies [snapshot] and also reports whether missing active tasks were re-queued to be sent again after a
     /// server rollback within the 30-day trash window. With [planUnknown] the server has none of the tasks this Mac
-    /// had from a server, and only that was written ([planUnknown]).
+    /// had from a server, and only that and the time were written ([planUnknown]).
     func applySnapshot(_ snapshot: Snapshot) async throws -> (changed: Bool, requeued: Bool, planUnknown: Bool) {
         let now = clock()
         let zone = localTimezone()
         let result = try await writer.write { db -> (changed: Bool, requeued: Bool, planUnknown: Bool) in
             if snapshot.lacksPlan(of: try TaskItem.fetchAll(db)) {
                 try Meta.writePlanUnknown(db, true)
+                try Meta.writeLastSnapshotAt(db, now)
                 return (false, false, true)
             }
             let previousProjects = try Self.allProjects(db)
@@ -398,9 +399,12 @@ public final class TaskRepository: Sendable {
         try await writer.read { db in try Meta.planUnknown(db) }
     }
 
-    /// Whether [snapshot] lists a task this Mac had from a server, which ends [planUnknown].
+    /// Whether [snapshot], read while [planUnknown], lists a task this Mac had from a server, which ends that. The time
+    /// spent waiting does not count towards the 30 days after which a missing task goes.
     func recognizePlan(in snapshot: Snapshot) async throws -> Bool {
-        try await writer.write { db in
+        let now = clock()
+        return try await writer.write { db in
+            try Meta.writeLastSnapshotAt(db, now)
             guard snapshot.listsAny(of: try TaskItem.fetchAll(db)) else { return false }
             try Meta.writePlanUnknown(db, false)
             return true
