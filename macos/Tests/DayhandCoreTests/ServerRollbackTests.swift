@@ -9,17 +9,25 @@ struct ServerRollbackTests {
     let clock = TestClock(utc("2026-10-22T09:00"))
     let server = FakeServer()
 
-    func setUp() throws -> (TaskRepository, SyncEngine) {
+    func setUp(transport: HTTPTransport? = nil) throws -> (TaskRepository, SyncEngine) {
         let clock = clock, ids = TestIds()
         server.clock = { clock.now }
         let repo = TaskRepository(database: try AppDatabase.inMemory(), clock: { clock.now }, newId: { ids.next() })
+        return (repo, engine(repo, transport ?? server))
+    }
+
+    func remote(_ transport: HTTPTransport) -> ConvexRemote {
+        let clock = clock
         let tokens = DeviceTokens(
-            serverUrl: FakeServer.site, deviceToken: FakeServer.deviceToken, api: PairingAPI(transport: server),
+            serverUrl: FakeServer.site, deviceToken: FakeServer.deviceToken, api: PairingAPI(transport: transport),
             onRevoked: {}, clock: { clock.now }
         )
-        let remote = ConvexRemote(deploymentUrl: FakeServer.cloud, tokens: tokens, transport: server)
-        let engine = SyncEngine(repository: repo, sender: remote, source: remote, onStatus: { _ in })
-        return (repo, engine)
+        return ConvexRemote(deploymentUrl: FakeServer.cloud, tokens: tokens, transport: transport)
+    }
+
+    func engine(_ repo: TaskRepository, _ transport: HTTPTransport) -> SyncEngine {
+        let remote = remote(transport)
+        return SyncEngine(repository: repo, sender: remote, source: remote, onStatus: { _ in })
     }
 
     @Test func aTaskAddedAfterTheBackupSurvivesARollbackAndReturnsToTheServer() async throws {
@@ -111,6 +119,7 @@ struct ServerRollbackTests {
         #expect(try await mac1.allTasks().map(\.title).sorted() == ["After backup", "Before backup"])
         #expect(try await mac2.allTasks().map(\.title).sorted() == ["After backup", "Before backup"])
     }
+
     @Test func editsOfTheNextOccurrenceSurviveWhenTheCompletedTaskIsSentAgain() async throws {
         let (repo, engine) = try setUp()
         _ = server.addElsewhere("Before backup")
@@ -174,5 +183,88 @@ struct ServerRollbackTests {
             #expect(try await repo.pendingOps().map(\.mutation) == [Mutations.update])
             #expect(server.allTasks.isEmpty)
         }
+    }
+
+    @Test func changesWaitWhileTheServerDoesNotKnowThePlanAndReachTheRightOne() async throws {
+        let address = SwitchingTransport(server)
+        let (repo, engine) = try setUp(transport: address)
+        let first = server.addElsewhere("First")
+        _ = server.addElsewhere("Second")
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+        try await repo.setNow(first)
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+
+        let other = FakeServer()
+        other.becomeAnotherDeployment()
+        address.server = other
+        #expect(await engine.round() == .offline(SyncEngine.unknownPlan))
+        let lookUps = other.queriesSent().filter { $0 == RemoteJSON.queryTask }.count
+
+        _ = try await repo.add(title: "Added meanwhile", dueDate: nil, dueTime: nil)
+        try await repo.updateSettings(summaryTime: "07:30")
+        try await repo.clearNow()
+        // The second engine is the app after a restart.
+        for engine in [engine, engine, self.engine(repo, address)] {
+            #expect(await engine.round() == .offline(SyncEngine.unknownPlan))
+            await #expect(throws: RepositoryError.self) { try await engine.addProject(name: "Garden") }
+        }
+        #expect(try await repo.pendingOps().map(\.mutation) == [Mutations.add, Mutations.updateSettings, Mutations.setNow])
+        #expect(other.mutationsSent().isEmpty)
+        #expect(other.queriesSent().filter { $0 == RemoteJSON.queryTask }.count == lookUps)
+
+        address.server = server
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+        #expect(try await repo.pendingOps().isEmpty)
+        #expect(server.allTasks.compactMap { $0["title"]?.string } == ["First", "Second", "Added meanwhile"])
+        #expect(server.settings["summaryTime"] == "07:30")
+        #expect(server.allTasks.allSatisfy { $0["isNow"] == false })
+        #expect(try await repo.settings().summaryTime == "07:30")
+    }
+
+    @Test func sendingGoesOnOnceThePhoneSentTheTasksToTheNewServer() async throws {
+        let address = SwitchingTransport(server)
+        let (repo, engine) = try setUp(transport: address)
+        let first = server.addElsewhere("First")
+        let second = server.addElsewhere("Second")
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+
+        let other = FakeServer()
+        other.becomeAnotherDeployment()
+        address.server = other
+        #expect(await engine.round() == .offline(SyncEngine.unknownPlan))
+        try await repo.rename(first, to: "First, edited")
+        _ = try await repo.add(title: "Added meanwhile", dueDate: nil, dueTime: nil)
+        #expect(await engine.round() == .offline(SyncEngine.unknownPlan))
+
+        // "Send to the server" on the phone: each task goes under the id it had on the first server as its client id.
+        let phone = remote(other)
+        for (title, id) in [("First", first), ("Second", second)] {
+            _ = await phone.send(mutation: Mutations.add, args: ["title": .string(title), "clientId": .string(id)])
+        }
+        // The first round learns the new ids, the second sends what waited for them.
+        await engine.round()
+        guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
+
+        let expected = ["Added meanwhile", "First, edited", "Second"]
+        #expect(other.allTasks.compactMap { $0["title"]?.string }.sorted() == expected)
+        #expect(try await repo.allTasks().map(\.title).sorted() == expected)
+        #expect(try await repo.pendingOps().isEmpty)
+    }
+}
+
+/// One address behind which the server can be exchanged for another.
+private final class SwitchingTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: FakeServer
+
+    init(_ server: FakeServer) { current = server }
+
+    var server: FakeServer {
+        get { lock.locked { current } }
+        set { lock.locked { current = newValue } }
+    }
+
+    func post(_ url: URL, json: Data, bearer: String?) async throws -> HTTPReply {
+        try await server.post(url, json: json, bearer: bearer)
     }
 }

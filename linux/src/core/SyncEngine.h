@@ -62,12 +62,13 @@ struct SyncStatus {
 /**
  * One round of keeping the local database and the server in step: send the outbox in order ([OutboxProcessor]),
  * then read the whole plan and merge it (`SnapshotMerger`). Sending and reading never overlap, so a snapshot is
- * always taken after the changes before it were sent. The worker thread ([SyncWorker]) runs rounds every 15
+ * always taken after the changes before it were sent. A server found not to know the plan is only read, without asking
+ * about each task again, until it lists one of them. The worker thread ([SyncWorker]) runs rounds every 15
  * seconds and at once after a local change; tests call [round] directly.
  */
 class SyncEngine {
 public:
-    /// The server answers but has none of the tasks this computer had from a server: nothing is removed or sent again.
+    /// The server answers but has none of the tasks this computer had from a server: nothing is removed or sent.
     static inline const QString unknownPlan = QStringLiteral("unknown plan");
 
     SyncEngine(TaskRepository &repository, MutationSender &sender, SnapshotSource &source,

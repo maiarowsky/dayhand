@@ -34,7 +34,7 @@ public:
         Applied,
         /// Applied, and missing active tasks were re-queued to be sent again.
         Requeued,
-        /// The server has none of the tasks this computer had from a server: nothing was written.
+        /// The server has none of the tasks this computer had from a server: only that was written ([planUnknown]).
         PlanUnknown,
     };
 
@@ -95,6 +95,11 @@ public:
     /// Writes a server snapshot into the database, keeping task and settings fields with pending changes.
     void apply(const Snapshot &snapshot) { applySnapshot(snapshot); }
     SnapshotResult applySnapshot(const Snapshot &snapshot);
+    /// Whether the last snapshot came from a server without this computer's plan. Nothing is sent to it until
+    /// [recognizePlan], also after a restart.
+    bool planUnknown() const;
+    /// Whether [snapshot] lists a task this computer had from a server, which ends [planUnknown].
+    bool recognizePlan(const Snapshot &snapshot);
     /// Forgets every task and waiting change (pairing with another account).
     void eraseAll() { db.eraseAll(); }
 

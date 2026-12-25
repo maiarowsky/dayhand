@@ -8,6 +8,18 @@ using namespace Qt::StringLiterals;
 
 namespace dayhand {
 
+namespace {
+
+/// What a snapshot that could not be read says about the connection.
+SyncStatus failure(const SnapshotSource::Result &read)
+{
+    if (read.unauthorized)
+        return {SyncStatus::Kind::SignedOut, 0, {}};
+    return {SyncStatus::Kind::Offline, 0, read.reason};
+}
+
+} // namespace
+
 OutboxProcessor::OutboxProcessor(TaskRepository &store, MutationSender &sender, int maxOps)
     : store(store)
     , sender(sender)
@@ -110,6 +122,13 @@ SyncEngine::SyncEngine(TaskRepository &repository, MutationSender &sender, Snaps
 SyncStatus SyncEngine::round()
 {
     try {
+        if (repository.planUnknown()) {
+            const SnapshotSource::Result read = source.snapshot({});
+            if (!read.snapshot)
+                return failure(read);
+            if (!repository.recognizePlan(*read.snapshot))
+                return {SyncStatus::Kind::Offline, 0, unknownPlan};
+        }
         for (int pass = 0; pass < 2; ++pass) {
             OutboxProcessor processor(repository, sender);
             DrainResult drained = processor.drain();
@@ -124,10 +143,8 @@ SyncStatus SyncEngine::round()
                     knownTaskIds.append(*task.serverId);
             }
             const SnapshotSource::Result read = source.snapshot(knownTaskIds);
-            if (read.unauthorized)
-                return {SyncStatus::Kind::SignedOut, 0, {}};
             if (!read.snapshot)
-                return {SyncStatus::Kind::Offline, 0, read.reason};
+                return failure(read);
             const TaskRepository::SnapshotResult applied = repository.applySnapshot(*read.snapshot);
             if (applied == TaskRepository::SnapshotResult::PlanUnknown)
                 return {SyncStatus::Kind::Offline, 0, unknownPlan};

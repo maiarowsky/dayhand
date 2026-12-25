@@ -64,8 +64,9 @@ Only the server purges tasks: an expired row remains here while offline, until a
 
 When the server was put back to an older copy of the same plan, the newer tasks on this computer go to it again. The
 task comes back, but without its project, and a project created after the backup has to be created again. When the
-server has none of the two or more tasks this computer had from it, nothing is removed or sent again, and the status
-line says so.
+server has none of the two or more tasks this computer had from it, nothing is removed or sent, the status line says
+so, and every change waits until the server lists one of those tasks again. Only the round that finds this out may
+still send changes that were already waiting.
 
 ## Quick add from any app (Hyprland)
 

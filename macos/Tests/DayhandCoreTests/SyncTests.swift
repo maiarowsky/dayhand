@@ -59,7 +59,7 @@ struct ConvexRemoteTests {
         server.expireTokens()
         guard case .applied = await remote.send(mutation: Mutations.add, args: ["title": "Second"]) else { Issue.record("not applied"); return }
         let bearers = server.requests.filter { $0.path == "/api/mutation" }.map(\.bearer)
-        #expect(bearers == ["jwt-1", "jwt-1", "jwt-2"])
+        #expect(bearers == ["jwt-srv-1", "jwt-srv-1", "jwt-srv-2"])
         #expect(server.allTasks.count == 2)
     }
 

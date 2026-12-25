@@ -18,6 +18,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
+
 using namespace dayhand;
 using namespace dayhand::test;
 using namespace Qt::StringLiterals;
@@ -47,6 +49,45 @@ struct World {
 
     World() { server.clock = [this] { return local.clock; }; }
 };
+
+/// One address behind which the server can be exchanged for another.
+struct Address final : HttpTransport {
+    explicit Address(FakeServer &first)
+        : server(&first)
+    {
+    }
+
+    HttpReply post(const QUrl &url, const QByteArray &json, const QString &bearer) override
+    {
+        return server->post(url, json, bearer);
+    }
+
+    FakeServer *server;
+};
+
+/// A paired app on [transport]; a second one on the same repository is the app after a restart.
+struct App {
+    App(Local &local, HttpTransport &transport)
+        : api(transport)
+        , tokens(FakeServer::site, FakeServer::deviceToken, api, [] {}, [&local] { return local.clock; })
+        , remote(FakeServer::cloud, tokens, transport)
+        , engine(local.repo, remote, remote, [&local] { return local.clock; })
+    {
+    }
+
+    PairingApi api;
+    DeviceTokens tokens;
+    ConvexRemote remote;
+    SyncEngine engine;
+};
+
+/// How often [server] was asked about a single task.
+qsizetype lookUps(const FakeServer &server)
+{
+    return std::count_if(server.requests.begin(), server.requests.end(), [](const FakeServer::Request &request) {
+        return request.body[u"path"].toString() == RemoteJson::queryTask;
+    });
+}
 
 QStringList mutations(const QList<OutboxOp> &ops)
 {
@@ -109,7 +150,7 @@ private slots:
             if (request.path == u"/api/mutation")
                 bearers.append(request.bearer);
         }
-        QCOMPARE(bearers, (QStringList{u"jwt-1"_s, u"jwt-1"_s, u"jwt-2"_s}));
+        QCOMPARE(bearers, (QStringList{u"jwt-srv-1"_s, u"jwt-srv-1"_s, u"jwt-srv-2"_s}));
         QCOMPARE(w.server.allTasks().size(), 2);
     }
 
@@ -783,6 +824,82 @@ private slots:
             QCOMPARE(mutations(w.local.repo.pendingOps()), QStringList{Mutations::update});
             QVERIFY(w.server.allTasks().isEmpty());
         }
+    }
+
+    void changesWaitWhileTheServerDoesNotKnowThePlanAndReachTheRightOne()
+    {
+        Local local;
+        TaskRepository &repo = local.repo;
+        FakeServer server;
+        FakeServer other;
+        server.clock = other.clock = [&local] { return local.clock; };
+        other.becomeAnotherDeployment();
+        Address address(server);
+        App app(local, address);
+        const QString first = server.addElsewhere(u"First"_s);
+        server.addElsewhere(u"Second"_s);
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+        repo.setNow(first);
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+
+        address.server = &other;
+        QCOMPARE(app.engine.round().reason, SyncEngine::unknownPlan);
+        const qsizetype asked = lookUps(other);
+        QCOMPARE(asked, 2);
+
+        repo.add(u"Added meanwhile"_s, std::nullopt, std::nullopt);
+        repo.setSummaryTime(u"07:30"_s);
+        repo.clearNow();
+        App restarted(local, address);
+        for (SyncEngine *engine : {&app.engine, &app.engine, &restarted.engine})
+            QCOMPARE(engine->round().reason, SyncEngine::unknownPlan);
+        QCOMPARE(mutations(repo.pendingOps()), (QStringList{Mutations::add, Mutations::updateSettings, Mutations::setNow}));
+        QVERIFY(other.mutationsSent().isEmpty());
+        QCOMPARE(lookUps(other), asked);
+
+        address.server = &server;
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+        QCOMPARE(repo.pendingCount(), 0);
+        QCOMPARE(server.allTasks().size(), 3);
+        QVERIFY(server.taskTitled(u"Added meanwhile"_s));
+        QCOMPARE(server.settings[u"summaryTime"].toString(), u"07:30"_s);
+        QVERIFY(!(*server.taskTitled(u"First"_s))[u"isNow"].toBool());
+        QCOMPARE(repo.settings().summaryTime, u"07:30"_s);
+    }
+
+    void sendingGoesOnOnceThePhoneSentTheTasksToTheNewServer()
+    {
+        Local local;
+        TaskRepository &repo = local.repo;
+        FakeServer server;
+        FakeServer other;
+        server.clock = other.clock = [&local] { return local.clock; };
+        other.becomeAnotherDeployment();
+        Address address(server);
+        App app(local, address);
+        const QString first = server.addElsewhere(u"First"_s);
+        const QString second = server.addElsewhere(u"Second"_s);
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+
+        address.server = &other;
+        QCOMPARE(app.engine.round().reason, SyncEngine::unknownPlan);
+        repo.rename(first, u"First, edited"_s);
+        repo.add(u"Added meanwhile"_s, std::nullopt, std::nullopt);
+        QCOMPARE(app.engine.round().reason, SyncEngine::unknownPlan);
+
+        // "Send to the server" on the phone: each task goes under the id it had on the first server as its client id.
+        App phone(local, other);
+        phone.remote.send(Mutations::add, QJsonObject{{u"title"_s, u"First"_s}, {u"clientId"_s, first}});
+        phone.remote.send(Mutations::add, QJsonObject{{u"title"_s, u"Second"_s}, {u"clientId"_s, second}});
+        // The first round learns the new ids, the second sends what waited for them.
+        app.engine.round();
+        QCOMPARE(app.engine.round().kind, SyncStatus::Kind::Synced);
+
+        QCOMPARE(other.allTasks().size(), 3);
+        for (const QString &title : {u"Added meanwhile"_s, u"First, edited"_s, u"Second"_s})
+            QVERIFY2(other.taskTitled(title), qPrintable(title));
+        QCOMPARE(repo.allTasks().size(), 3);
+        QCOMPARE(repo.pendingCount(), 0);
     }
 
     void theLastNowStaysWhenAnOlderNowTaskIsSentAgain_data()

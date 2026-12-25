@@ -97,13 +97,24 @@ public struct Snapshot: Hashable, Sendable {
         self.unknownTaskIds = unknownTaskIds
     }
 
-    /// The tasks of [local] this server does not have, under their id or their client id.
-    func missing(from local: [TaskItem]) -> [TaskItem] {
+    /// The tasks of [local] with a server id that the lists do not show, under it or under their client id.
+    private func unlisted(_ local: [TaskItem]) -> [TaskItem] {
         let listed = Set(tasks.flatMap { [$0.id, $0.clientId].compactMap { $0 } })
         return local.filter { task in
-            guard let serverId = task.serverId, unknownTaskIds.contains(serverId) else { return false }
+            guard let serverId = task.serverId else { return false }
             return !listed.contains(serverId) && task.clientId.map(listed.contains) != true
         }
+    }
+
+    /// The tasks of [local] this server does not have, under their id or their client id.
+    func missing(from local: [TaskItem]) -> [TaskItem] {
+        unlisted(local).filter { $0.serverId.map(unknownTaskIds.contains) == true }
+    }
+
+    /// Whether the lists show a task [local] had from a server.
+    func listsAny(of local: [TaskItem]) -> Bool {
+        let known = local.filter(\.cameFromServer)
+        return unlisted(known).count < known.count
     }
 
     /// Whether this server has none of the two or more tasks [local] had from a server: it was emptied or replaced, so

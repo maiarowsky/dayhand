@@ -143,7 +143,7 @@ HttpReply FakeServer::token(const QJsonValue &body)
 {
     if (revoked || body[u"deviceToken"].toString() != deviceToken)
         return invalidGrant();
-    const QString jwt = u"jwt-%1"_s.arg(nextJwt++);
+    const QString jwt = u"jwt-%1-%2"_s.arg(idPrefix).arg(nextJwt++);
     validJwts.append(jwt);
     return reply(200, {{u"token"_s, jwt}, {u"tokenType"_s, u"Bearer"_s}, {u"expiresIn"_s, 3600},
                        {u"expiresAt"_s, clock() + 3'600'000}});

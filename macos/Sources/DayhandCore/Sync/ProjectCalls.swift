@@ -11,9 +11,9 @@ extension RepositoryError {
  * to the server at once and, once the server has it, written into the local database, so the screens show it without
  * waiting for the next snapshot. Nothing is queued. Without a connection, or with a server that is paused or in
  * trouble, a change fails with `RepositoryError.needsConnection` (and without a pairing there is no engine to call:
- * the screens say the same); a server without projects fails it with `ProjectSupport.requirement`, and any other
- * refusal with the server's words, the Mac left as it was. A call waits for a running round and the next round waits
- * for it.
+ * the screens say the same); a server that does not know this Mac's plan fails it with `unknownPlanText`, one without
+ * projects with `ProjectSupport.requirement`, and any other refusal with the server's words, the Mac left as it was. A
+ * call waits for a running round and the next round waits for it.
  */
 extension SyncEngine {
     /// A new project at the end of the sidebar. [icon] and [note] may be blank (none).
@@ -72,6 +72,7 @@ extension SyncEngine {
 
     /// Sends one project change and returns the server's answer, or throws what the user is told instead.
     private func projectCall(_ mutation: String, _ args: [String: JSONValue]) async throws -> JSONValue {
+        if try await repository.planUnknown() { throw RepositoryError.invalid(Self.unknownPlanText) }
         switch await sender.send(mutation: mutation, args: .object(args)) {
         case .applied(let value):
             return value

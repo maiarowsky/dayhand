@@ -6,11 +6,28 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
+#include <algorithm>
+
 using namespace Qt::StringLiterals;
 
 namespace dayhand {
 
-QList<TaskItem> Snapshot::missingFrom(const QList<TaskItem> &local) const
+namespace {
+
+/// The tasks a snapshot showed, unlike those this computer only sent: any server takes a new one.
+QList<TaskItem> fromServer(const QList<TaskItem> &local)
+{
+    QList<TaskItem> out;
+    for (const TaskItem &task : local) {
+        if (task.serverId && task.serverUpdatedAt)
+            out.append(task);
+    }
+    return out;
+}
+
+} // namespace
+
+QList<TaskItem> Snapshot::unlisted(const QList<TaskItem> &local) const
 {
     QSet<QString> listed;
     for (const RemoteTask &r : tasks) {
@@ -20,7 +37,7 @@ QList<TaskItem> Snapshot::missingFrom(const QList<TaskItem> &local) const
     }
     QList<TaskItem> out;
     for (const TaskItem &task : local) {
-        if (!task.serverId || !unknownTaskIds.contains(*task.serverId))
+        if (!task.serverId)
             continue;
         if (!listed.contains(*task.serverId) && !(task.clientId && listed.contains(*task.clientId)))
             out.append(task);
@@ -28,17 +45,26 @@ QList<TaskItem> Snapshot::missingFrom(const QList<TaskItem> &local) const
     return out;
 }
 
+QList<TaskItem> Snapshot::missingFrom(const QList<TaskItem> &local) const
+{
+    QList<TaskItem> out;
+    for (const TaskItem &task : unlisted(local)) {
+        if (unknownTaskIds.contains(*task.serverId))
+            out.append(task);
+    }
+    return out;
+}
+
+bool Snapshot::listsAnyOf(const QList<TaskItem> &local) const
+{
+    const QList<TaskItem> known = fromServer(local);
+    return unlisted(known).size() < known.size();
+}
+
 bool Snapshot::lacksPlanOf(const QList<TaskItem> &local) const
 {
-    QList<TaskItem> known;
-    bool anyActive = false;
-    for (const TaskItem &task : local) {
-        // A task this computer only sent is no sign of the plan: any server takes a new one.
-        if (!task.serverId || !task.serverUpdatedAt)
-            continue;
-        known.append(task);
-        anyActive = anyActive || !task.inTrash();
-    }
+    const QList<TaskItem> known = fromServer(local);
+    const bool anyActive = std::any_of(known.begin(), known.end(), [](const TaskItem &task) { return !task.inTrash(); });
     return known.size() > 1 && anyActive && missingFrom(known).size() == known.size();
 }
 

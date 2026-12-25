@@ -183,6 +183,10 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
         lock.locked { requests.filter { $0.path == "/api/mutation" }.compactMap { $0.body["path"]?.string } }
     }
 
+    func queriesSent() -> [String] {
+        lock.locked { requests.filter { $0.path == "/api/query" }.compactMap { $0.body["path"]?.string } }
+    }
+
     func expireTokens() { lock.locked { validJwts.removeAll() } }
 
     // MARK: Auth
@@ -201,7 +205,7 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
         guard !revoked, body["deviceToken"]?.string == Self.deviceToken else {
             return HTTPReply(status: 401, json: ["error": "invalid_grant", "error_description": "The code or token is not valid"])
         }
-        let jwt = "jwt-\(nextJwt)"
+        let jwt = "jwt-\(idPrefix)-\(nextJwt)"
         nextJwt += 1
         validJwts.insert(jwt)
         return HTTPReply(status: 200, json: ["token": .string(jwt), "tokenType": "Bearer", "expiresIn": 3600, "expiresAt": .of(clock() + 3_600_000)])

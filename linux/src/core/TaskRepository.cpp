@@ -18,6 +18,9 @@ namespace {
 
 const QString settingsKey = u"settings"_s;
 const QString lastSnapshotKey = u"lastSnapshotAt"_s;
+const QString planUnknownKey = u"planUnknown"_s;
+const QString yes = u"true"_s;
+const QString no = u"false"_s;
 
 bool follows(const TaskItem &candidate, const TaskItem &done)
 {
@@ -336,8 +339,11 @@ TaskRepository::SnapshotResult TaskRepository::applySnapshot(const Snapshot &sna
     const qint64 now = hooks.clock();
     Transaction transaction(db);
     const QList<TaskItem> allLocal = db.tasks();
-    if (snapshot.lacksPlanOf(allLocal))
+    if (snapshot.lacksPlanOf(allLocal)) {
+        db.setMeta(planUnknownKey, yes);
+        transaction.commit();
         return SnapshotResult::PlanUnknown;
+    }
     std::optional<qint64> lastSnapshot;
     if (const auto stored = db.meta(lastSnapshotKey)) {
         bool ok = false;
@@ -375,6 +381,19 @@ TaskRepository::SnapshotResult TaskRepository::applySnapshot(const Snapshot &sna
         return SnapshotResult::Applied;
     changed();
     return SnapshotResult::Requeued;
+}
+
+bool TaskRepository::planUnknown() const
+{
+    return db.meta(planUnknownKey) == yes;
+}
+
+bool TaskRepository::recognizePlan(const Snapshot &snapshot)
+{
+    if (!snapshot.listsAnyOf(db.tasks()))
+        return false;
+    db.setMeta(planUnknownKey, no);
+    return true;
 }
 
 void TaskRepository::sendAgain(const QList<TaskItem> &missing, const QList<TaskItem> &allTasks, qint64 now)
@@ -420,21 +439,16 @@ void TaskRepository::sendAgain(const QList<TaskItem> &missing, const QList<TaskI
 
         QString lastStatusMutation;
         QString lastArchiveMutation;
-        QString lastTrashMutation;
         for (const OutboxOp &op : following) {
             if (op.mutation == Mutations::complete || op.mutation == Mutations::setStatus)
                 lastStatusMutation = op.mutation;
             if (op.mutation == Mutations::archive || op.mutation == Mutations::restore)
                 lastArchiveMutation = op.mutation;
-            if (op.mutation == Mutations::softDelete || op.mutation == Mutations::restore)
-                lastTrashMutation = op.mutation;
         }
         if (done && lastStatusMutation != Mutations::complete)
             queue.append(makeOp(Mutations::complete, sent.localId, {}, now));
         if (sent.archivedAt && lastArchiveMutation != Mutations::archive)
             after.append(makeOp(Mutations::archive, sent.localId, {}, now));
-        if (sent.inTrash() && lastTrashMutation != Mutations::softDelete)
-            after.append(makeOp(Mutations::softDelete, sent.localId, {}, now));
     }
     for (OutboxOp kept : allOutbox) {
         db.removeOp(kept.seq);

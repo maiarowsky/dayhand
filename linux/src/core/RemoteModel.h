@@ -47,9 +47,15 @@ struct Snapshot {
 
     /// The tasks of [local] this server does not have, under their id or their client id.
     QList<TaskItem> missingFrom(const QList<TaskItem> &local) const;
+    /// Whether the lists show a task [local] had from a server.
+    bool listsAnyOf(const QList<TaskItem> &local) const;
     /// Whether this server has none of the two or more tasks [local] had from a server: it was emptied or replaced, so
     /// its answers say nothing about them. The trash empties itself, so tasks in it alone are no sign of that.
     bool lacksPlanOf(const QList<TaskItem> &local) const;
+
+private:
+    /// The tasks of [local] with a server id that the lists do not show, under it or under their client id.
+    QList<TaskItem> unlisted(const QList<TaskItem> &local) const;
 };
 
 /// What the server did with one mutation or query.

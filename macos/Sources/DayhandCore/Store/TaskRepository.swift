@@ -341,12 +341,15 @@ public final class TaskRepository: Sendable {
 
     /// Applies [snapshot] and also reports whether missing active tasks were re-queued to be sent again after a
     /// server rollback within the 30-day trash window. With [planUnknown] the server has none of the tasks this Mac
-    /// had from a server, and nothing was written.
+    /// had from a server, and only that was written ([planUnknown]).
     func applySnapshot(_ snapshot: Snapshot) async throws -> (changed: Bool, requeued: Bool, planUnknown: Bool) {
         let now = clock()
         let zone = localTimezone()
         let result = try await writer.write { db -> (changed: Bool, requeued: Bool, planUnknown: Bool) in
-            if snapshot.lacksPlan(of: try TaskItem.fetchAll(db)) { return (false, false, true) }
+            if snapshot.lacksPlan(of: try TaskItem.fetchAll(db)) {
+                try Meta.writePlanUnknown(db, true)
+                return (false, false, true)
+            }
             let previousProjects = try Self.allProjects(db)
             let previousSupport = try Meta.projectSupport(db)
             let projects = try ProjectSync.apply(db, snapshot.projects)
@@ -389,6 +392,21 @@ public final class TaskRepository: Sendable {
         return result
     }
 
+    /// Whether the last snapshot came from a server without this Mac's plan. Nothing is sent to it until
+    /// [recognizePlan], also after a restart.
+    func planUnknown() async throws -> Bool {
+        try await writer.read { db in try Meta.planUnknown(db) }
+    }
+
+    /// Whether [snapshot] lists a task this Mac had from a server, which ends [planUnknown].
+    func recognizePlan(in snapshot: Snapshot) async throws -> Bool {
+        try await writer.write { db in
+            guard snapshot.listsAny(of: try TaskItem.fetchAll(db)) else { return false }
+            try Meta.writePlanUnknown(db, false)
+            return true
+        }
+    }
+
     /// Re-queues tasks confirmed missing on the server without any trace of deletion. Their `add` goes before every
     /// waiting change, and the waiting changes keep their order among all tasks: a next occurrence stays behind the
     /// completion that makes it, and the last "now" stays the last.
@@ -425,9 +443,7 @@ public final class TaskRepository: Sendable {
             let completesLater = following.last { $0.mutation == Mutations.complete || $0.mutation == Mutations.setStatus }?.mutation == Mutations.complete
             if done && !completesLater { before.append(makeOp(Mutations.complete, sent.localId, [:], now: now)) }
             let archivesLater = following.last { $0.mutation == Mutations.archive || $0.mutation == Mutations.restore }?.mutation == Mutations.archive
-            let trashesLater = following.last { $0.mutation == Mutations.softDelete || $0.mutation == Mutations.restore }?.mutation == Mutations.softDelete
             if sent.archivedAt != nil && !archivesLater { after.append(makeOp(Mutations.archive, sent.localId, [:], now: now)) }
-            if sent.inTrash && !trashesLater { after.append(makeOp(Mutations.softDelete, sent.localId, [:], now: now)) }
         }
         let resent = Set(missing.map(\.localId))
         let kept = allOutbox.compactMap { op -> OutboxOp? in
@@ -768,6 +784,15 @@ enum Meta {
     static let planHealthKey = "planHealth"
     static let projectSupportKey = "projects"
     static let lastSnapshotKey = "lastSnapshotAt"
+    static let planUnknownKey = "planUnknown"
+
+    static func planUnknown(_ db: Database) throws -> Bool {
+        try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [planUnknownKey]) == String(true)
+    }
+
+    static func writePlanUnknown(_ db: Database, _ unknown: Bool) throws {
+        try write(db, key: planUnknownKey, String(unknown))
+    }
 
     static func lastSnapshotAt(_ db: Database) throws -> Int64? {
         try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [lastSnapshotKey]).flatMap(Int64.init)
