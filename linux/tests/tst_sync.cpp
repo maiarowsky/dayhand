@@ -1109,6 +1109,39 @@ private slots:
         QCOMPARE(repo.task(lost)->status, TaskStatus::Doing);
     }
 
+    void nowGoesBackToTheTaskTheServerHasWhenALostOneTookIt_data()
+    {
+        QTest::addColumn<bool>("lostBefore");
+        QTest::newRow("set before the task was lost") << false;
+        QTest::newRow("set after the task was lost") << true;
+    }
+
+    void nowGoesBackToTheTaskTheServerHasWhenALostOneTookIt()
+    {
+        QFETCH(const bool, lostBefore);
+        World w;
+        TaskRepository &repo = w.local.repo;
+        const QString onServer = w.server.addElsewhere(u"Now on the server"_s);
+        const QString lost = w.server.addElsewhere(u"After backup"_s);
+        w.server.editElsewhere(onServer, {{u"isNow"_s, true}, {u"status"_s, u"doing"_s}});
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QVERIFY(repo.task(onServer)->isNow);
+        const QJsonValue version = (*w.server.taskTitled(u"Now on the server"_s))[u"updatedAt"];
+
+        w.server.purge(lost);
+        if (lostBefore)
+            w.engine.round();
+        repo.setNow(lost);
+        QVERIFY(repo.task(lost)->isNow);
+        QVERIFY(!repo.task(onServer)->isNow);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QCOMPARE((*w.server.taskTitled(u"Now on the server"_s))[u"updatedAt"], version);
+        QVERIFY(repo.task(onServer)->isNow);
+        QVERIFY(!repo.task(lost)->isNow);
+        QCOMPARE(repo.task(lost)->status, TaskStatus::Doing);
+        QCOMPARE(mutations(repo.pendingOps()), QStringList{Mutations::setStatus});
+    }
+
     void moreChangesOfLostTasksThanOneRunSendsDoNotKeepTheRoundGoing()
     {
         World w;

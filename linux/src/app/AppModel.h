@@ -240,6 +240,8 @@ private:
     qint64 pending = 0;
     /// Those of [pending] whose task the server lost; the status line does not count them.
     qint64 held = 0;
+    /// The plan's server lacks some of the tasks here, which the question before replacing the plan says.
+    bool onlyCopies = false;
     bool connectInFlight = false;
     /// Another server than the plan's, with the code for it, waiting for a yes or a no.
     struct Asked {

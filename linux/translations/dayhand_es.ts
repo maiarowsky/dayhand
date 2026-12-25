@@ -937,6 +937,24 @@
             <numerusform>Se perderán %n cambios aún no enviados a %1. Para conservarlos, vuelve a conectarte a %1.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer.</source>
+        <translation>
+            <numerusform>Este ordenador tiene el plan de %1. Al conectarte a %2, se reemplaza por el plan de allí y se elimina %n tarea de este ordenador.</numerusform>
+            <numerusform>Este ordenador tiene el plan de %1. Al conectarte a %2, se reemplaza por el plan de allí y se eliminan %n tareas de este ordenador.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This server no longer has some of these tasks. The only copy is on this computer, and connecting to another server deletes it.</source>
+        <translation>Este servidor ya no tiene algunas de estas tareas. La única copia está en este ordenador, y conectarte a otro servidor la elimina.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost.</source>
+        <translation>
+            <numerusform>Se perderá %n cambio aún no enviado a %1.</numerusform>
+            <numerusform>Se perderán %n cambios aún no enviados a %1.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>The sign-in could not be removed from the keyring: %1</source>
         <translation>No se pudo quitar la sesión del llavero: %1</translation>

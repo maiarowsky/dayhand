@@ -744,10 +744,14 @@
 	<string>They take no new tasks; their tasks stay in them.</string>
 	<key>This Mac</key>
 	<string>This Mac</string>
+	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac.</key>
+	<string>This Mac holds the plan of %1$@. Connecting to %2$@ replaces it with the plan there and removes %3$@ from this Mac.</string>
 	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac. What reached %@ stays there.</key>
 	<string>This Mac holds the plan of %1$@. Connecting to %2$@ replaces it with the plan there and removes %3$@ from this Mac. What reached %4$@ stays there.</string>
 	<key>This server does not know this plan. Your tasks stay on this Mac.</key>
 	<string>This server does not know this plan. Your tasks stay on this Mac.</string>
+	<key>This server no longer has some of these tasks. The only copy is on this Mac, and connecting to another server deletes it.</key>
+	<string>This server no longer has some of these tasks. The only copy is on this Mac, and connecting to another server deletes it.</string>
 	<key>This version</key>
 	<string>This version</string>
 	<key>Tick %@</key>

@@ -8,10 +8,13 @@ public struct PlanReplace: Hashable, Sendable {
     /// Changes that never reached [oldServer].
     public let pending: Int
     public let projects: Int
+    /// [oldServer] lacks some of the tasks, so they may be only on this Mac.
+    public var onlyCopies = false
 }
 
-/// How many tasks (the trash included), waiting changes and projects a plan has.
-public typealias PlanSize = (tasks: Int, pending: Int, projects: Int)
+/// How many tasks (the trash included), waiting changes and projects a plan has, and whether its server lacks some of
+/// the tasks it had.
+public typealias PlanSize = (tasks: Int, pending: Int, projects: Int, onlyCopies: Bool)
 
 /// Whether connecting replaces the plan on this Mac, as the Android app's `PlanSwitch`.
 public enum PlanSwitch {
@@ -20,10 +23,14 @@ public enum PlanSwitch {
      * Mac without a plan, or a plan that never had a server ([planServer] is nil), which goes to the first one. An
      * address that is none is left to the pairing.
      */
-    public static func check(planServer: String?, address: String, tasks: Int, pending: Int, projects: Int = 0) -> PlanReplace? {
+    public static func check(
+        planServer: String?, address: String, tasks: Int, pending: Int, projects: Int = 0, onlyCopies: Bool = false
+    ) -> PlanReplace? {
         guard let planServer, let newServer = otherServer(planServer: planServer, address: address) else { return nil }
         guard tasks + pending + projects > 0 else { return nil }
-        return PlanReplace(oldServer: planServer, newServer: newServer, tasks: tasks, pending: pending, projects: projects)
+        return PlanReplace(
+            oldServer: planServer, newServer: newServer, tasks: tasks, pending: pending, projects: projects, onlyCopies: onlyCopies
+        )
     }
 
     /// The server at [address] when it is another one than [planServer], also for an empty plan; nil otherwise.

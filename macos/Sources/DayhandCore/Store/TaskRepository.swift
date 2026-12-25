@@ -559,13 +559,25 @@ public final class TaskRepository: Sendable {
         try await writer.write { db in try db.execute(sql: "DELETE FROM meta WHERE key = ?", arguments: [Meta.planHealthKey]) }
     }
 
-    /// How much of a plan this Mac holds: every task (the trash included), project and change waiting for the server.
+    /// How much of a plan this Mac holds: every task (the trash included), project and change waiting for the server,
+    /// and whether the server lacks tasks it had ([planUnknown], [sendAgain]).
     public func planSize() async throws -> PlanSize {
         try await writer.read { db in try Self.planSize(db) }
     }
 
     private static func planSize(_ db: Database) throws -> PlanSize {
-        (try TaskItem.fetchCount(db), try OutboxOp.fetchCount(db), try Project.fetchCount(db))
+        let onlyCopies = try Meta.planUnknown(db) || waitsToBeSentAgain(db)
+        return (try TaskItem.fetchCount(db), try OutboxOp.fetchCount(db), try Project.fetchCount(db), onlyCopies)
+    }
+
+    /// Whether an `add` of [sendAgain] waits. It is younger than its task; that of a new task is made with the task.
+    private static func waitsToBeSentAgain(_ db: Database) throws -> Bool {
+        try Bool.fetchOne(db, sql: """
+            SELECT EXISTS (
+                SELECT 1 FROM outbox JOIN task ON task.localId = outbox.taskLocalId
+                WHERE outbox.mutation = ? AND task.serverId IS NULL AND outbox.createdAt <> task.createdAt
+            )
+            """, arguments: [Mutations.add]) ?? false
     }
 
     /**

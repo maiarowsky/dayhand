@@ -281,6 +281,57 @@ struct ConnectTests {
         model.disconnect()
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func theQuestionWarnsWhileATaskTheOldServerLostWaitsToBeSentAgain() async throws {
+        let model = try makeModel()
+        servers.addElsewhere("Before the backup", to: TwoServers.old)
+        servers.addElsewhere("After the backup", to: TwoServers.old)
+        #expect(await model.connect(address: TwoServers.old, code: TwoServers.code) == .connected)
+        try await eventually { isSynced(model) }
+        #expect(try await !question(model).onlyCopies)
+
+        servers.purge("After the backup", from: TwoServers.old)
+        servers.holdOld(Mutations.add)
+        let manual = Task { await model.syncNow() }
+        try await eventually { servers.heldCalls > 0 }
+        #expect(ConnectView.question(try await question(model)) == """
+            This Mac holds the plan of old.convex.site. Connecting to new.convex.site replaces it with the plan there and removes 2 tasks from this Mac.
+
+            This server no longer has some of these tasks. The only copy is on this Mac, and connecting to another server deletes it.
+
+            1 change not sent to old.convex.site yet will be lost.
+            """)
+
+        servers.releaseOld()
+        await manual.value
+        try await eventually { try await model.repository.pendingOps().isEmpty }
+        #expect(try await !question(model).onlyCopies)
+        model.disconnect()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func theQuestionWarnsWhenTheOldServerDoesNotKnowThePlan() async throws {
+        let model = try makeModel()
+        servers.addElsewhere("First", to: TwoServers.old)
+        servers.addElsewhere("Second", to: TwoServers.old)
+        #expect(await model.connect(address: TwoServers.old, code: TwoServers.code) == .connected)
+        try await eventually { isSynced(model) }
+        servers.purge("First", from: TwoServers.old)
+        servers.purge("Second", from: TwoServers.old)
+        await model.syncNow()
+
+        let replace = try await question(model)
+        #expect(ConnectView.question(replace) == """
+            This Mac holds the plan of old.convex.site. Connecting to new.convex.site replaces it with the plan there and removes 2 tasks from this Mac.
+
+            This server no longer has some of these tasks. The only copy is on this Mac, and connecting to another server deletes it.
+            """)
+        #expect(await model.connect(address: TwoServers.new, code: TwoServers.code, agreed: replace) == .connected)
+        #expect(try await model.repository.allTasks().isEmpty)
+        #expect(try await !model.repository.planSize().onlyCopies)
+        model.disconnect()
+    }
+
     @Test func theQuestionSaysWhatGoesAndHowToKeepIt() {
         let replace = PlanReplace(oldServer: "https://old.example", newServer: "http://127.0.0.1:3211", tasks: 5, pending: 1, projects: 2)
         #expect(ConnectView.question(replace) == """
@@ -358,6 +409,11 @@ private final class TwoServers: HTTPTransport, @unchecked Sendable {
         lock.withLock { _ = add(["title": .string(title)], fields, to: server) }
     }
 
+    /// The task leaves the server without a trace, as when the server goes back to an older copy.
+    func purge(_ title: String, from server: String) {
+        lock.withLock { tasks[server]?.removeAll { $0["title"]?.string == title } }
+    }
+
     func calls(to server: String) -> Int { lock.withLock { hits[server] ?? 0 } }
 
     func added(to server: String) -> [String] { lock.withLock { (tasks[server] ?? []).compactMap { $0["title"]?.string } } }
@@ -414,6 +470,13 @@ private final class TwoServers: HTTPTransport, @unchecked Sendable {
             switch body["path"]?.string {
             case RemoteJSON.queryTasks: return success(.array(tasks[server] ?? []))
             case RemoteJSON.queryTrash, RemoteJSON.queryProjects: return success([])
+            case RemoteJSON.queryTask:
+                let id = body["args"]?.array?.first?["taskId"]?.string ?? ""
+                if let task = tasks[server]?.first(where: { $0["id"]?.string == id }) { return success(["task": task, "history": []]) }
+                let message = JSONValue.string("Task \(id) not found")
+                return HTTPReply(status: 560, json: [
+                    "status": "error", "errorMessage": message, "errorData": ["code": "not_found", "message": message],
+                ])
             default: return success([:])
             }
         }

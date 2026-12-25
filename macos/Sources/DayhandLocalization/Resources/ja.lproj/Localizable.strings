@@ -744,10 +744,14 @@
 	<string>新しいタスクは追加できません。既存のタスクはそのまま残ります。</string>
 	<key>This Mac</key>
 	<string>この Mac</string>
+	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac.</key>
+	<string>この Mac には %1$@ のプランがあります。%2$@ に接続すると、そちらのプランに置き換わり、%3$@がこの Mac から削除されます。</string>
 	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac. What reached %@ stays there.</key>
 	<string>この Mac には %1$@ のプランがあります。%2$@ に接続すると、そちらのプランに置き換わり、%3$@がこの Mac から削除されます。%4$@ に届いた分はそのまま残ります。</string>
 	<key>This server does not know this plan. Your tasks stay on this Mac.</key>
 	<string>このサーバーはこのプランを認識していません。タスクはこの Mac に残ります。</string>
+	<key>This server no longer has some of these tasks. The only copy is on this Mac, and connecting to another server deletes it.</key>
+	<string>このサーバーには、これらのタスクの一部がもうありません。唯一のコピーはこの Mac にあり、別のサーバーに接続すると削除されます。</string>
 	<key>This version</key>
 	<string>このバージョン</string>
 	<key>Tick %@</key>

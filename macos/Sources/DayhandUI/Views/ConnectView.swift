@@ -80,13 +80,18 @@ struct ConnectView: View {
         let old = hostAndPort(replace.oldServer)
         let new = hostAndPort(replace.newServer)
         let tasks = tr("\(replace.tasks) tasks")
-        var parts = [tr("This Mac holds the plan of \(old). Connecting to \(new) replaces it with the plan there and removes \(tasks) from this Mac. What reached \(old) stays there.")]
+        var parts = replace.onlyCopies
+            ? [
+                tr("This Mac holds the plan of \(old). Connecting to \(new) replaces it with the plan there and removes \(tasks) from this Mac."),
+                tr("This server no longer has some of these tasks. The only copy is on this Mac, and connecting to another server deletes it."),
+            ]
+            : [tr("This Mac holds the plan of \(old). Connecting to \(new) replaces it with the plan there and removes \(tasks) from this Mac. What reached \(old) stays there.")]
         if replace.projects > 0 { parts.append(tr("Projects removed from this Mac: \(replace.projects) (including their notes).")) }
         if replace.pending > 0 {
             let changes = tr("\(replace.pending) changes")
             parts.append(tr("\(changes) not sent to \(old) yet will be lost."))
         }
-        parts.append(tr("To keep them, connect to \(old) again."))
+        if !replace.onlyCopies { parts.append(tr("To keep them, connect to \(old) again.")) }
         return parts.joined(separator: "\n\n")
     }
 

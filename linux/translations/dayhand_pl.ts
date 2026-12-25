@@ -956,6 +956,26 @@
             <numerusform>Przepadnie %n zmian niewysłanych jeszcze do %1. Aby je zachować, połącz się znów z %1.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer.</source>
+        <translation>
+            <numerusform>Na tym komputerze jest plan z %1. Połączenie z %2 zastąpi go planem stamtąd i usunie z komputera %n zadanie.</numerusform>
+            <numerusform>Na tym komputerze jest plan z %1. Połączenie z %2 zastąpi go planem stamtąd i usunie z komputera %n zadania.</numerusform>
+            <numerusform>Na tym komputerze jest plan z %1. Połączenie z %2 zastąpi go planem stamtąd i usunie z komputera %n zadań.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This server no longer has some of these tasks. The only copy is on this computer, and connecting to another server deletes it.</source>
+        <translation>Ten serwer nie ma już części tych zadań. Jedyna ich kopia jest na tym komputerze, a połączenie z innym serwerem ją usunie.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost.</source>
+        <translation>
+            <numerusform>Przepadnie %n zmiana niewysłana jeszcze do %1.</numerusform>
+            <numerusform>Przepadną %n zmiany niewysłane jeszcze do %1.</numerusform>
+            <numerusform>Przepadnie %n zmian niewysłanych jeszcze do %1.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>The sign-in could not be removed from the keyring: %1</source>
         <translation>Nie udało się usunąć logowania z pęku kluczy: %1</translation>

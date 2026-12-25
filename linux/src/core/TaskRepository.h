@@ -8,6 +8,7 @@
 
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QSet>
 
 #include <functional>
 #include <optional>
@@ -50,6 +51,8 @@ public:
     std::optional<TaskItem> task(const QString &localId) const { return db.task(localId); }
     QList<OutboxOp> pendingOps() const { return db.pendingOps(); }
     qint64 pendingCount() const { return db.pendingCount(); }
+    /// Whether the server lacks tasks this computer had from it ([planUnknown], [apply]), so they may be only here.
+    bool holdsOnlyCopies() const;
     /// The waiting changes of tasks the server lost ([apply]). They cannot be sent until another device sends the task
     /// again, which is no failure.
     QList<OutboxOp> heldOps() const;
@@ -118,6 +121,8 @@ private:
 
     void edit(const QString &localId, const QString &mutation, const QJsonObject &args, const Change &change);
     void updateSettings(const QJsonObject &patch);
+    /// The tasks the server lost ([apply]): without a server id, and with no `add` waiting.
+    QSet<QString> lostTasks() const;
     /// "Now" has moved past the `setNow` changes older than [seq] that still wait: sent later as they are, they
     /// would move it back. What remains of them is that their task is in progress.
     void overtakeNow(qint64 seq);

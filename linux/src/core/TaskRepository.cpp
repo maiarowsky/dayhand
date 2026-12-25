@@ -284,19 +284,34 @@ void TaskRepository::updateSettings(const QJsonObject &patch)
     changed();
 }
 
+QSet<QString> TaskRepository::lostTasks() const
+{
+    QSet<QString> lost;
+    for (const TaskItem &task : db.tasks()) {
+        if (!task.serverId)
+            lost.insert(task.localId);
+    }
+    for (const OutboxOp &op : db.pendingOps()) {
+        if (op.mutation == Mutations::add && op.taskLocalId)
+            lost.remove(*op.taskLocalId);
+    }
+    return lost;
+}
+
 QList<OutboxOp> TaskRepository::heldOps() const
 {
+    const QSet<QString> lost = lostTasks();
     QList<OutboxOp> held;
-    QSet<QString> neverSent;
     for (const OutboxOp &op : db.pendingOps()) {
-        if (!op.taskLocalId)
-            continue;
-        if (op.mutation == Mutations::add)
-            neverSent.insert(*op.taskLocalId);
-        else if (!neverSent.contains(*op.taskLocalId) && !serverIdOf(*op.taskLocalId))
+        if (op.taskLocalId && lost.contains(*op.taskLocalId))
             held.append(op);
     }
     return held;
+}
+
+bool TaskRepository::holdsOnlyCopies() const
+{
+    return planUnknown() || !lostTasks().isEmpty();
 }
 
 bool TaskRepository::apply(const Snapshot &snapshot)
@@ -332,12 +347,20 @@ bool TaskRepository::apply(const Snapshot &snapshot)
         task.isNow = false;
         db.save(task);
     }
+    bool nowTakenBack = false;
     for (const OutboxOp &op : heldOps()) {
-        if (op.mutation == Mutations::setNow)
-            keepOnlyDoing(op);
+        if (op.mutation != Mutations::setNow)
+            continue;
+        keepOnlyDoing(op);
+        nowTakenBack = true;
     }
     const QList<OutboxOp> pending = db.pendingOps();
-    const MergePlan plan = SnapshotMerger::merge(db.tasks(), pending, snapshot.tasks, now);
+    QList<TaskItem> local = db.tasks();
+    if (nowTakenBack) {
+        for (TaskItem &task : local)
+            task.serverUpdatedAt.reset();
+    }
+    const MergePlan plan = SnapshotMerger::merge(local, pending, snapshot.tasks, now);
     // Deletes first: a task purged on the server frees its serverId before another row could take it.
     for (const QString &localId : plan.deletes)
         db.removeTask(localId);

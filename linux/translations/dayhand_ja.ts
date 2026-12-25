@@ -918,6 +918,22 @@
             <numerusform>%1 にまだ送信されていない %n 件の変更は失われます。残しておくには、%1 に再接続してください。</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer.</source>
+        <translation>
+            <numerusform>このコンピューターには %1 のプランがあります。%2 に接続すると、そちらのプランに置き換わり、%n 件のタスクがこのコンピューターから削除されます。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This server no longer has some of these tasks. The only copy is on this computer, and connecting to another server deletes it.</source>
+        <translation>このサーバーには、これらのタスクの一部がもうありません。唯一のコピーはこのコンピューターにあり、別のサーバーに接続すると削除されます。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost.</source>
+        <translation>
+            <numerusform>%1 にまだ送信されていない %n 件の変更は失われます。</numerusform>
+        </translation>
+    </message>
     <message>
         <source>The sign-in could not be removed from the keyring: %1</source>
         <translation>キーリングからサインイン情報を削除できませんでした: %1</translation>

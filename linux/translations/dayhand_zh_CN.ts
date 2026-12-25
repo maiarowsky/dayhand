@@ -918,6 +918,22 @@
             <numerusform>尚未发送到 %1 的 %n 项更改将会丢失。如需保留，请重新连接 %1。</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>This computer holds the plan of %1. Connecting to %2 replaces it with the plan there and removes %n task(s) from this computer.</source>
+        <translation>
+            <numerusform>这台电脑上是 %1 的计划。连接到 %2 会用那里的计划替换它，并从这台电脑上移除 %n 项任务。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This server no longer has some of these tasks. The only copy is on this computer, and connecting to another server deletes it.</source>
+        <translation>此服务器上已没有其中的部分任务。唯一的副本在这台电脑上，连接到其他服务器会将其删除。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) not sent to %1 yet will be lost.</source>
+        <translation>
+            <numerusform>尚未发送到 %1 的 %n 项更改将会丢失。</numerusform>
+        </translation>
+    </message>
     <message>
         <source>The sign-in could not be removed from the keyring: %1</source>
         <translation>无法从密钥环中删除登录信息：%1</translation>

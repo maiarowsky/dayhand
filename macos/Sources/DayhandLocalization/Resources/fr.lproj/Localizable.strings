@@ -744,10 +744,14 @@
 	<string>Ils n’acceptent pas de nouvelles tâches ; leurs tâches y restent.</string>
 	<key>This Mac</key>
 	<string>Ce Mac</string>
+	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac.</key>
+	<string>Ce Mac contient le plan de %1$@. Se connecter à %2$@ le remplace par le plan de ce serveur et retire %3$@ de ce Mac.</string>
 	<key>This Mac holds the plan of %@. Connecting to %@ replaces it with the plan there and removes %@ from this Mac. What reached %@ stays there.</key>
 	<string>Ce Mac contient le plan de %1$@. Se connecter à %2$@ le remplace par le plan de ce serveur et retire %3$@ de ce Mac. Ce qui est parvenu à %4$@ y reste.</string>
 	<key>This server does not know this plan. Your tasks stay on this Mac.</key>
 	<string>Ce serveur ne connaît pas ce plan. Vos tâches restent sur ce Mac.</string>
+	<key>This server no longer has some of these tasks. The only copy is on this Mac, and connecting to another server deletes it.</key>
+	<string>Ce serveur n'a plus certaines de ces tâches. La seule copie se trouve sur ce Mac, et se connecter à un autre serveur la supprime.</string>
 	<key>This version</key>
 	<string>Cette version</string>
 	<key>Tick %@</key>
