@@ -479,7 +479,9 @@ waits (WorkManager finds no server and stops). Nothing leaves the phone.
   kept after Disconnect) is not used before the user agrees to **Replace the plan on this
   phone?**, which says how many tasks and projects (including notes) go from the phone and how
   many changes would never be sent, and how to keep them (a backup, or connecting to the old
-  server). A plan containing only projects also requires this confirmation. **Replace and connect**
+  server). While the old server does not know the plan, or tasks it lost wait to be sent again, it says
+  instead that the only copy is on the phone, and names only the backup. A plan containing only projects
+  also requires this confirmation. **Replace and connect**
   empties the phone (tasks, projects, history, outbox) before the new sign-in is stored, so nothing of the
   old plan reaches the new server; **Cancel** leaves everything as it was. Once the new server took the
   code, the plan is read again in the transaction that empties the phone. When a task or project came or

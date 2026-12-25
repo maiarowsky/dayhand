@@ -98,7 +98,9 @@ class AppContainer(context: Context) {
         snapshotClock = object : SnapshotClock {
             override suspend fun lastSnapshotAt(): Long? = settings.lastSnapshotAt()
             override suspend fun recordSnapshot(at: Long) = settings.setLastSnapshotAt(at)
-            override suspend fun clear() = settings.clearLastSnapshotAt()
+            override suspend fun planUnknown(): Boolean = settings.planUnknown()
+            override suspend fun setPlanUnknown(unknown: Boolean) = settings.setPlanUnknown(unknown)
+            override suspend fun clear() = settings.clearSnapshotState()
         },
     )
     val liveSync = LiveSync(settings, repository, ::feedFor)

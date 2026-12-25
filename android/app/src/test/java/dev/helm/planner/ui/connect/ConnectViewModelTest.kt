@@ -10,6 +10,7 @@ import dev.helm.planner.AppContainer
 import dev.helm.planner.auth.ConnectError
 import dev.helm.planner.auth.PairReply
 import dev.helm.planner.auth.PairingApi
+import dev.helm.planner.auth.PlanReplace
 import dev.helm.planner.data.FakeBackend
 import dev.helm.planner.data.local.Mutations
 import dev.helm.planner.sample.SamplePlan
@@ -104,6 +105,17 @@ class ConnectViewModelTest {
         assertEquals(NEW, container.settings.current().backend?.url)
         assertTrue(titles().isEmpty())
         assertTrue(waiting().isEmpty())
+    }
+
+    @Test fun theQuestionSaysWhenTheOldServerDoesNotKnowThePlanAndTheNewOneStartsAfresh() = runBlocking {
+        add("Water the plants")
+        container.settings.setPlanUnknown(true)
+        viewModel.connect(NEW, CODE)
+        assertEquals(ConnectPhase.ConfirmReplace(PlanReplace(OLD, NEW, tasks = 1, pending = 1, onlyCopies = true)), result())
+        viewModel.confirmReplace()
+        assertEquals(ConnectPhase.Connected, result())
+        add("Buy bread")
+        assertEquals(false, repository.planMark().onlyCopies)
     }
 
     @Test fun aTaskAddedAfterAgreeingStopsTheConnection() = runBlocking {

@@ -13,8 +13,11 @@
     <!-- Connecting to another server than the one whose plan is on the phone -->
     <string name="replace_title">この端末のプランを置き換えますか？</string>
     <string name="replace_text">この端末には %1$s のプランがあります。%2$s に接続すると、そちらのプランに置き換わり、%3$sがこの端末から削除されます。%1$s に届いた分はそのまま残ります。</string>
+    <string name="replace_text_lost">この端末には %1$s のプランがあります。%2$s に接続すると、そちらのプランに置き換わり、%3$sがこの端末から削除されます。</string>
+    <string name="replace_only_copies">このサーバーには、これらのタスクの一部がもうありません。唯一のコピーはこの端末にあり、別のサーバーに接続すると削除されます。</string>
     <string name="replace_pending">%2$s にまだ送信されていない%1$sは失われます。</string>
     <string name="replace_keep">残しておくには、先にバックアップを保存する（設定 → データ → バックアップ）か、%1$s に再接続してください。</string>
+    <string name="replace_keep_backup">残しておくには、先にバックアップを保存してください（設定 → データ → バックアップ）。</string>
     <string name="replace_confirm">置き換えて接続</string>
     <plurals name="replace_tasks">
         <item quantity="other">タスク%d件</item>

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -64,15 +66,21 @@ internal fun ReplacePlanDialog(replace: PlanReplace, onDismiss: () -> Unit, onCo
         destructive = true,
         confirmTag = ConnectTags.REPLACE_CONFIRM,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val tasks = pluralStringResource(R.plurals.replace_tasks, replace.tasks, replace.tasks)
-            Text(stringResource(R.string.replace_text, old, new, tasks), style = helmType.body)
+            if (replace.onlyCopies) {
+                Text(stringResource(R.string.replace_text_lost, old, new, tasks), style = helmType.body)
+                Text(stringResource(R.string.replace_only_copies), style = helmType.body)
+            } else {
+                Text(stringResource(R.string.replace_text, old, new, tasks), style = helmType.body)
+            }
             if (replace.projects > 0) Text(stringResource(R.string.project_replace_count, replace.projects), style = helmType.body)
             if (replace.pending > 0) {
                 val changes = pluralStringResource(R.plurals.replace_changes, replace.pending, replace.pending)
                 Text(stringResource(R.string.replace_pending, changes, old), style = helmType.body)
             }
-            Text(stringResource(R.string.replace_keep, old), style = helmType.body)
+            val keep = if (replace.onlyCopies) stringResource(R.string.replace_keep_backup) else stringResource(R.string.replace_keep, old)
+            Text(keep, style = helmType.body)
         }
     }
 }

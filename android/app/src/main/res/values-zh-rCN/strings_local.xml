@@ -13,8 +13,11 @@
     <!-- Connecting to another server than the one whose plan is on the phone -->
     <string name="replace_title">替换这部手机上的计划？</string>
     <string name="replace_text">这部手机上是 %1$s 的计划。连接到 %2$s 会用那里的计划替换它，并从这部手机上移除 %3$s。已同步到 %1$s 的内容会保留在那里。</string>
+    <string name="replace_text_lost">这部手机上是 %1$s 的计划。连接到 %2$s 会用那里的计划替换它，并从这部手机上移除 %3$s。</string>
+    <string name="replace_only_copies">此服务器上已没有其中的部分任务。唯一的副本在这部手机上，连接到其他服务器会将其删除。</string>
     <string name="replace_pending">尚未发送到 %2$s 的 %1$s将会丢失。</string>
     <string name="replace_keep">如需保留，请先保存备份（设置 → 数据 → 备份），或重新连接 %1$s。</string>
+    <string name="replace_keep_backup">如需保留，请先保存备份（设置 → 数据 → 备份）。</string>
     <string name="replace_confirm">替换并连接</string>
     <plurals name="replace_tasks">
         <item quantity="other">%d 项任务</item>

@@ -65,7 +65,7 @@ class ConnectViewModel(
             val plan = container.repository.planMark()
             val planServer = container.settings.current().serverUrl
             replaced = plan.takeIf { PlanSwitch.otherServer(planServer, address) != null }
-            val replace = PlanSwitch.check(planServer, address, plan.size.tasks, plan.size.pending, plan.size.projects)
+            val replace = PlanSwitch.check(planServer, address, plan.size.tasks, plan.size.pending, plan.size.projects, plan.onlyCopies)
             if (replace == null) {
                 pair(address, code)
             } else {

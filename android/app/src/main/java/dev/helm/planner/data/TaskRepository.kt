@@ -41,18 +41,29 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
-/** Stores when the last server snapshot was applied, so tasks missing within the 30-day trash window are never purged. */
+/**
+ * Stores when the last server snapshot was applied, so tasks missing within the 30-day trash window are never purged,
+ * and whether the server knew none of the tasks then ([TaskRepository.planQuestion]), also once the connection is gone.
+ */
 interface SnapshotClock {
     suspend fun lastSnapshotAt(): Long?
     suspend fun recordSnapshot(at: Long)
+    suspend fun planUnknown(): Boolean
+    suspend fun setPlanUnknown(unknown: Boolean)
     suspend fun clear()
 }
 
 private class MemorySnapshotClock : SnapshotClock {
     @Volatile private var at: Long? = null
+    @Volatile private var unknown = false
     override suspend fun lastSnapshotAt(): Long? = at
     override suspend fun recordSnapshot(at: Long) { this.at = at }
-    override suspend fun clear() { at = null }
+    override suspend fun planUnknown(): Boolean = unknown
+    override suspend fun setPlanUnknown(unknown: Boolean) { this.unknown = unknown }
+    override suspend fun clear() {
+        at = null
+        unknown = false
+    }
 }
 
 /** What a restore did: tasks [added], tasks [alreadyHere] (same id on the phone) and skipped. */
@@ -440,7 +451,16 @@ class TaskRepository(
     suspend fun planMark(): PlanMark = db.withTransaction {
         PlanMark(db.tasks().all().map { it.localId }.filterNot(SamplePlan::isSample).toSet(),
             db.projects().all().map { it.localId }.filterNot(SamplePlan::isSample).toSet(),
-            db.outbox().count(), db.outbox().lastSeq())
+            db.outbox().count(), db.outbox().lastSeq(), onlyCopies = snapshotClock.planUnknown() || waitsToBeSentAgain())
+    }
+
+    /** Whether a task of [sendAgain] still waits. Its `add` is younger than the task; a new or restored one is as old. */
+    private suspend fun waitsToBeSentAgain(): Boolean {
+        val createdAt = db.tasks().all().filter { it.serverId == null }.associate { it.localId to it.createdAt }
+        return db.outbox().all().any { op ->
+            val made = op.taskLocalId?.let { createdAt[it] }
+            op.mutation == Mutations.ADD && made != null && made != op.createdAt
+        }
     }
 
     /**
@@ -537,6 +557,7 @@ class TaskRepository(
         val unknown = question.value?.serverIds ?: return
         val projectIds = projectStore.sendAll()
         db.withTransaction { sendAgain(unknown) { projectIds[it] } }
+        snapshotClock.setPlanUnknown(false)
         question.value = null
         onOutboxChanged()
     }
@@ -592,6 +613,7 @@ class TaskRepository(
     suspend fun removeUnknown() {
         val unknown = question.value?.serverIds ?: return
         db.withTransaction { deleteByServerId(unknown) }
+        snapshotClock.setPlanUnknown(false)
         question.value = null
     }
 
@@ -660,9 +682,13 @@ class TaskRepository(
         if (asked.isNotEmpty() && MissingTasks.of(local, snapshot.tasks).map { it.serverId }.containsAll(asked)) return false
         val missing = MissingTasks.check(local, snapshot.tasks, taskQueries)
         when (missing.plan) {
-            MissingTasks.Plan.SAME -> question.value = null
+            MissingTasks.Plan.SAME -> {
+                question.value = null
+                snapshotClock.setPlanUnknown(false)
+            }
             MissingTasks.Plan.UNKNOWN -> {
                 question.value = PlanQuestion(missing.unknown, local.count { it.serverId in missing.unknown && !it.inTrash })
+                snapshotClock.setPlanUnknown(true)
                 snapshotClock.recordSnapshot(clock())
                 return false
             }

@@ -154,8 +154,17 @@ class SettingsStore(context: Context, private val systemZone: () -> String = { Z
         dataStore.edit { it[KEY_LAST_SNAPSHOT] = at }
     }
 
-    suspend fun clearLastSnapshotAt() {
-        dataStore.edit { it.remove(KEY_LAST_SNAPSHOT) }
+    suspend fun planUnknown(): Boolean = dataStore.data.first()[KEY_PLAN_UNKNOWN] ?: false
+
+    suspend fun setPlanUnknown(unknown: Boolean) {
+        dataStore.edit { it[KEY_PLAN_UNKNOWN] = unknown }
+    }
+
+    suspend fun clearSnapshotState() {
+        dataStore.edit {
+            it.remove(KEY_LAST_SNAPSHOT)
+            it.remove(KEY_PLAN_UNKNOWN)
+        }
     }
 
     /**
@@ -227,6 +236,7 @@ class SettingsStore(context: Context, private val systemZone: () -> String = { Z
         private val KEY_PHONE_TIMEZONE = stringPreferencesKey("phone_timezone")
         private val KEY_LAST_BACKUP = longPreferencesKey("last_backup_at")
         private val KEY_LAST_SNAPSHOT = longPreferencesKey("last_snapshot_at")
+        private val KEY_PLAN_UNKNOWN = booleanPreferencesKey("plan_unknown")
         private val KEY_SUMMARY_TIME = stringPreferencesKey("summary_time")
         private val KEY_REMINDER_MINUTES = stringPreferencesKey("reminder_minutes")
         private val KEY_SERVER_URL = stringPreferencesKey("server_url")
