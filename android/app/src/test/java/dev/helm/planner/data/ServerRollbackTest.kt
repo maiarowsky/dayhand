@@ -156,6 +156,32 @@ class ServerRollbackTest {
         assertTrue(db.outbox().all().isEmpty())
     }
 
+    @Test fun tasksStayWhenTheAppWasClosedForMoreThan30DaysWithTheQuestionOpen() = runBlocking {
+        val first = server
+        first.make("First")
+        val second = first.make("Second")
+        receive()
+
+        // Another server answers at the same address; the owner decides later and closes the app.
+        server = FakeBackend("b")
+        receive()
+        assertEquals(2, repository.planQuestion.value?.count)
+        repository.rename(idOf("Second"), "Second, edited")
+        repository.dropPlanQuestion()
+        now += 31L * DAY_MS
+
+        first.purge(second)
+        server = first
+        receive()
+        assertEquals(listOf("First", "Second, edited"), titles())
+        assertEquals(listOf(Mutations.ADD, Mutations.UPDATE), db.outbox().all().map { it.mutation })
+
+        repeat(2) { sync() }
+        assertEquals(listOf("First", "Second, edited"), titles())
+        assertEquals(listOf("First", "Second, edited"), first.titles.sorted())
+        assertTrue(db.outbox().all().isEmpty())
+    }
+
     @Test fun theLastNowStaysWhenAnOlderNowTaskIsSentAgain() = runBlocking {
         server.make("Last now")
         val older = server.make("Older now")
