@@ -64,7 +64,8 @@ Only the server purges tasks: an expired row remains here while offline, until a
 
 When the server was put back to an older copy of the same plan, the newer tasks stay on this computer with their
 waiting changes. The phone or a Mac, which hold the whole task, send them to the server again, and the changes follow.
-If you only use a Linux computer, the tasks stay on it but do not return to the server on their own. When the
+If you only use a Linux computer, the tasks stay on it but do not return to the server on their own. Such a task
+moved to the trash while it waits stays in the trash on this computer, also after the date shown there. When the
 server has none of the two or more tasks this computer had from it, nothing is removed or sent, the status line says
 so, and every change waits until the server lists one of those tasks again. Only the round that finds this out may
 still send changes that were already waiting.

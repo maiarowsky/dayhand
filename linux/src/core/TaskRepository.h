@@ -50,6 +50,9 @@ public:
     std::optional<TaskItem> task(const QString &localId) const { return db.task(localId); }
     QList<OutboxOp> pendingOps() const { return db.pendingOps(); }
     qint64 pendingCount() const { return db.pendingCount(); }
+    /// The waiting changes of tasks the server lost ([apply]). They cannot be sent until another device sends the task
+    /// again, which is no failure.
+    QList<OutboxOp> heldOps() const;
     /// The server's settings; until a server has sent them, the day and the reminders follow this computer's zone.
     ReminderSettings settings() const;
 
@@ -118,6 +121,8 @@ private:
     /// "Now" has moved past the `setNow` changes older than [seq] that still wait: sent later as they are, they
     /// would move it back. What remains of them is that their task is in progress.
     void overtakeNow(qint64 seq);
+    /// Leaves of the `setNow` [op] only that its task is in progress.
+    void keepOnlyDoing(OutboxOp op);
     OutboxOp makeOp(const QString &mutation, const std::optional<QString> &taskLocalId, QJsonObject args, qint64 now,
                     const std::optional<QString> &clientId = std::nullopt);
     void changed();

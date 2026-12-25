@@ -140,7 +140,7 @@ QVariantMap AppModel::daySummary() const
 
 QString AppModel::statusText() const
 {
-    return Formatting::status(status, pending, offlineMode()).value_or(QString());
+    return Formatting::status(status, pending - held, offlineMode()).value_or(QString());
 }
 
 bool AppModel::offlineMode() const
@@ -261,6 +261,7 @@ void AppModel::reload()
         QList<TaskItem> tasks = repository->allTasks();
         const ReminderSettings settings = repository->settings();
         const qint64 waiting = repository->pendingCount();
+        const qint64 waitingHeld = repository->heldOps().size();
         const TodaySections next = dayhand::todaySections(tasks, clock(), settings.timezone);
         const TodayOverview nextOverview = dayhand::todayOverview(tasks, next);
         const bool settingsMoved = settings != reminderSettings;
@@ -274,8 +275,9 @@ void AppModel::reload()
             shownGreeting = nextGreeting;
             emit sectionsChanged();
         }
-        if (waiting != pending) {
+        if (waiting != pending || waitingHeld != held) {
             pending = waiting;
+            held = waitingHeld;
             emit statusChanged();
         }
         if (settingsMoved)

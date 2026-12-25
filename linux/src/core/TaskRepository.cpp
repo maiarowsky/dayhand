@@ -284,6 +284,21 @@ void TaskRepository::updateSettings(const QJsonObject &patch)
     changed();
 }
 
+QList<OutboxOp> TaskRepository::heldOps() const
+{
+    QList<OutboxOp> held;
+    QSet<QString> neverSent;
+    for (const OutboxOp &op : db.pendingOps()) {
+        if (!op.taskLocalId)
+            continue;
+        if (op.mutation == Mutations::add)
+            neverSent.insert(*op.taskLocalId);
+        else if (!neverSent.contains(*op.taskLocalId) && !serverIdOf(*op.taskLocalId))
+            held.append(op);
+    }
+    return held;
+}
+
 bool TaskRepository::apply(const Snapshot &snapshot)
 {
     const qint64 now = hooks.clock();
@@ -317,11 +332,21 @@ bool TaskRepository::apply(const Snapshot &snapshot)
         task.isNow = false;
         db.save(task);
     }
+    for (const OutboxOp &op : heldOps()) {
+        if (op.mutation == Mutations::setNow)
+            keepOnlyDoing(op);
+    }
     const QList<OutboxOp> pending = db.pendingOps();
     const MergePlan plan = SnapshotMerger::merge(db.tasks(), pending, snapshot.tasks, now);
     // Deletes first: a task purged on the server frees its serverId before another row could take it.
     for (const QString &localId : plan.deletes)
         db.removeTask(localId);
+    const bool nowOnServer = std::any_of(plan.upserts.begin(), plan.upserts.end(),
+                                         [](const TaskItem &task) { return task.isNow; });
+    for (TaskItem task : nowOnServer ? db.nowTasks() : QList<TaskItem>()) {
+        task.isNow = false;
+        db.save(task);
+    }
     for (const TaskItem &task : plan.upserts)
         db.save(task);
     const ReminderSettings merged = SnapshotMerger::mergeSettings(settings(), pending, snapshot.settings);
@@ -378,17 +403,21 @@ void TaskRepository::recordFailure(const OutboxOp &op, const QString &reason)
 
 void TaskRepository::overtakeNow(qint64 seq)
 {
-    for (OutboxOp op : db.pendingOps()) {
+    for (const OutboxOp &op : db.pendingOps()) {
         if (op.mutation != Mutations::setNow || op.seq >= seq)
             continue;
-        if (!op.taskLocalId) {
+        if (op.taskLocalId)
+            keepOnlyDoing(op);
+        else
             db.removeOp(op.seq);
-            continue;
-        }
-        op.mutation = Mutations::setStatus;
-        op.argsJson = json::encode(QJsonObject{{u"status"_s, statusWire(TaskStatus::Doing)}, {u"clientId"_s, op.clientId}});
-        db.update(op);
     }
+}
+
+void TaskRepository::keepOnlyDoing(OutboxOp op)
+{
+    op.mutation = Mutations::setStatus;
+    op.argsJson = json::encode(QJsonObject{{u"status"_s, statusWire(TaskStatus::Doing)}, {u"clientId"_s, op.clientId}});
+    db.update(op);
 }
 
 void TaskRepository::reject(const OutboxOp &op)

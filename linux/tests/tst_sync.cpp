@@ -1044,6 +1044,71 @@ private slots:
         QCOMPARE(repo.pendingCount(), 0);
     }
 
+    void waitingChangesOfALostTaskAreNoFailureAndHideNone()
+    {
+        World w;
+        TaskRepository &repo = w.local.repo;
+        w.server.addElsewhere(u"Before backup"_s);
+        const QString lost = w.server.addElsewhere(u"After backup"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        const auto line = [&repo](const SyncStatus &status) {
+            return Formatting::status(status, repo.pendingCount() - repo.heldOps().size(), false);
+        };
+
+        w.server.purge(lost);
+        repo.rename(lost, u"After backup, edited"_s);
+        for (int round = 0; round < 2; ++round) {
+            const SyncStatus status = w.engine.round();
+            QCOMPARE(status.kind, SyncStatus::Kind::Synced);
+            QVERIFY(!line(status));
+        }
+        QCOMPARE(mutations(repo.pendingOps()), QStringList{Mutations::update});
+
+        repo.add(u"Stuck"_s, std::nullopt, std::nullopt);
+        w.server.breakdown = stuckOn({u"Stuck"_s}, HttpReply{503, "busy", {}, {}});
+        const SyncStatus failing = w.engine.round();
+        QCOMPARE(failing.kind, SyncStatus::Kind::Offline);
+        QVERIFY(line(failing)->startsWith(u"Offline: 1 change"_s));
+        QVERIFY(line(failing)->endsWith(u"The server has a problem."_s));
+
+        w.server.breakdown = {};
+        const SyncStatus after = w.engine.round();
+        QCOMPARE(after.kind, SyncStatus::Kind::Synced);
+        QVERIFY(!line(after));
+        QVERIFY(w.server.taskTitled(u"Stuck"_s));
+        QCOMPARE(mutations(repo.pendingOps()), QStringList{Mutations::update});
+    }
+
+    void nowOfALostTaskDoesNotHideALaterOneSetElsewhere_data()
+    {
+        QTest::addColumn<bool>("lostBefore");
+        QTest::newRow("set before the task was lost") << false;
+        QTest::newRow("set after the task was lost") << true;
+    }
+
+    void nowOfALostTaskDoesNotHideALaterOneSetElsewhere()
+    {
+        QFETCH(const bool, lostBefore);
+        World w;
+        TaskRepository &repo = w.local.repo;
+        const QString other = w.server.addElsewhere(u"Before backup"_s);
+        const QString lost = w.server.addElsewhere(u"After backup"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        w.server.purge(lost);
+        if (lostBefore)
+            w.engine.round();
+        repo.setNow(lost);
+        w.engine.round();
+        QCOMPARE(mutations(repo.pendingOps()), QStringList{Mutations::setStatus});
+
+        App agent(w.local, w.server);
+        agent.remote.send(Mutations::setNow, QJsonObject{{u"taskId"_s, other}, {u"clientId"_s, u"agent-1"_s}});
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QVERIFY(repo.task(other)->isNow);
+        QVERIFY(!repo.task(lost)->isNow);
+        QCOMPARE(repo.task(lost)->status, TaskStatus::Doing);
+    }
+
     void moreChangesOfLostTasksThanOneRunSendsDoNotKeepTheRoundGoing()
     {
         World w;

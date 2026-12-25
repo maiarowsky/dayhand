@@ -29,9 +29,9 @@ public:
     DrainResult drain();
 
 private:
-    /// The oldest change that has not failed in this run and waits behind no other. Right after a failure it is the
-    /// one tried least so far instead, so each gets its turn however many are stuck.
-    std::optional<OutboxOp> next(const QSet<qint64> &failed, bool afterFailure) const;
+    /// The oldest change not [skipped] in this run (it failed or its task is held) that waits behind no other. Right
+    /// after a failure it is the one tried least so far instead, so each gets its turn however many are stuck.
+    std::optional<OutboxOp> next(const QSet<qint64> &skipped, bool afterFailure) const;
     /// Stored arguments plus the task's server id, which a task created offline gets only after its `add`.
     std::optional<QJsonValue> argsFor(const OutboxOp &op) const;
 
