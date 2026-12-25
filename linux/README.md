@@ -51,8 +51,10 @@ is the basic one (MVP); installing it and setting it up on Omarchy/Hyprland is i
   server. The same server is not asked about.
 - **Offline first**: every change is in the local SQLite database and the outbox at once; the screens never wait
   for the network. Changes go to the server in order when it can be reached, every 15 seconds and after each change.
-  A change leaves the outbox only when the server applied it or refused it with a known error code. One that fails in
-  any other way stays for a later try, and only later changes of the same task (or of the settings) wait behind it.
+  A change leaves the outbox only when the server applied it or refused it with a known error code; a change to a task
+  the server does not have stays until a snapshot shows whether the task was purged or lost (**Trash** above). One that
+  fails in any other way stays for a later try, and only later changes of the same task (or of the settings) wait
+  behind it.
 - **Reminders and the morning summary** as desktop notifications (`org.freedesktop.Notifications`), worked out from
   the local database with the Android app's rules. A reminder's **Done** completes the task; a click opens Dayhand.
   **⋯ → Settings…** changes the summary's hour and minute (05:00 by default) and the default reminders: at the time,

@@ -27,7 +27,8 @@ public enum DrainResult: Hashable, Sendable {
  * Sends the outbox in order, one change at a time. A change leaves the queue only when the server decided about it; on
  * any doubt the processor stops, so nothing behind it can overtake it. Only a change the server keeps answering without
  * a decision, [patience] times by now, is stepped over: it stays in the queue and is tried again in every run, and of the
- * changes behind it only those that build on it wait ([waits]), so it cannot hold up the rest for good.
+ * changes behind it only those that build on it wait ([waits]), so it cannot hold up the rest for good. A change to a
+ * task the server does not have is stepped over the same way at once: the next snapshot decides about the task.
  * Resending after a lost answer is safe because every change carries the `clientId` the backend deduplicates on.
  * The outbox holds task changes and settings only.
  */

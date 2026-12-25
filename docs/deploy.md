@@ -207,8 +207,11 @@ npx convex import --env-file "<folder>/cloud/convex.env" --replace-all "<backup-
 
 This drops changes made since the export. The Android and macOS apps send the newer tasks they still have
 again (the Linux app only keeps them): the task comes back, while a project created after the backup has
-to be created again. For a local server, keep `dayhand server start` running and use
-`<folder>/local/convex.env` instead of `<folder>/cloud/convex.env` for both export and import.
+to be created again. Android 0.15.0 does not have this yet and removes those tasks from the phone: save a
+backup file in the app before the import, let the phone sync, then restore the file.
+
+For a local server, keep `dayhand server start` running and use `<folder>/local/convex.env` instead of
+`<folder>/cloud/convex.env` for both export and import.
 
 Into a new deployment, keep the same `DAYHAND_JWT_ISSUER` (from `server.json`),
 or the restored tasks belong to a user nobody signs in as: with a new `DAYHAND_SERVER_CONFIG_DIR`,

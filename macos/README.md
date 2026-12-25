@@ -187,7 +187,9 @@ changes stay. Network errors and `503` keep the token and retry. **Disconnect** 
 names `dayhand revoke <deviceId>` for the server.
 
 **Refusals and failures.** A change leaves the outbox when the server applied it, or refused it with one of the
-backend's codes (`ErrorCode` in `backend/convex/lib/core.ts`, `RemoteJSON.refusalCodes` on the Mac). Any other answer
+backend's codes (`ErrorCode` in `backend/convex/lib/core.ts`, `RemoteJSON.refusalCodes` on the Mac). One refusal keeps
+the change: the server does not have its task. Only the changes that build on it wait, until the snapshot shows whether
+the task was purged or has to be sent again (below). Any other answer
 decides nothing and keeps the change: a paused server, a time limit, a function or an argument the server does not
 know, `5xx`. The queue stops there and tries again in the next round. A change that has failed three times is stepped
 over: it stays in the outbox and is tried in every round, and only the changes that build on it wait (the same task,
@@ -260,7 +262,8 @@ says "Needs backend 0.13.0 or later".
   first (the rules above), and the server's answer is written into the local database at once (a deletion moves the
   tasks on the Mac as the server did); the snapshot keeps reconciling. Without a server, offline, or when the call
   gets no answer or an error without a code, it fails with "Requires a connection to the server." and nothing is
-  queued; any other refusal comes back in the server's words and nothing changes. A call waits for a running sync round
+  queued; a server that does not know this Mac's plan gets no call, and the failure says so; any other refusal comes
+  back in the server's words and nothing changes. A call waits for a running sync round
   and the next round waits for it, so no snapshot read before a change can undo it. The project editor and the deletion
   dialog stay open until the server has the change and show the failure above their buttons; Move, Archive and Restore
   show it in an alert.

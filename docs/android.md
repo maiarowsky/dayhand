@@ -224,7 +224,8 @@ and the server's plan comes down.
   already has these tasks, for example from an import, or you would have each one twice. **Decide later**
   changes nothing, and **Choose** in the line on Today opens the question again.
 - When the server was put back to an older copy of the same plan, the newer tasks on the phone go to it
-  again. The task comes back, while a project created after the backup has to be created again.
+  again. The task comes back, while a project created after the backup has to be created again. Available in
+  the next Android release; 0.15.0 removes these tasks from the phone ([Backups](deploy.md#backups)).
 
 How the app signs in and stays signed in: [Phone pairing](pairing.md).
 
