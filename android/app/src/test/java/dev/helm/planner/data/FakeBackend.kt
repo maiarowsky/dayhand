@@ -92,11 +92,18 @@ class FakeBackend(private val deployment: String = "a") : HttpTransport {
         RemoteJson.QUERY_SETTINGS -> buildJsonObject { put("timezone", timezone) }
         RemoteJson.QUERY_TASK -> buildJsonObject { put("task", load(args)); put("history", JsonArray(emptyList())) }
         Mutations.ADD -> add(args)
-        Mutations.UPDATE -> patch(idIn(args), args - "taskId" - "clientId")
+        Mutations.UPDATE -> {
+            (args["projectId"] as? JsonPrimitive)?.takeIf { it.isString }?.let { id ->
+                val project = storedProjects[id.content] ?: throw Refusal("not_found", "Project \"${id.content}\" not found")
+                if ("archivedAt" in project && load(args)["projectId"] != id) throw Refusal("invalid_argument", "Project is archived")
+            }
+            patch(idIn(args), args - "taskId" - "clientId")
+        }
         Mutations.COMPLETE -> buildJsonObject { put("task", complete(load(args))) }
         Mutations.SET_STATUS -> patch(idIn(args), mapOf("status" to args.getValue("status"), "completedAt" to JsonNull))
         Mutations.ARCHIVE -> patch(idIn(args), mapOf("archivedAt" to JsonPrimitive(time)))
         Mutations.SOFT_DELETE -> patch(idIn(args), mapOf("deletedAt" to JsonPrimitive(time)))
+        Mutations.RESTORE -> patch(idIn(args), mapOf("deletedAt" to JsonNull))
         Mutations.SET_NOW -> setNow(args)
         "app:addProject" -> buildJsonObject {
             put("project", storedProjects.values.firstOrNull { it["clientId"] == args["clientId"] } ?: insertProject(args))

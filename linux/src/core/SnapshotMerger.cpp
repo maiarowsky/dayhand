@@ -149,16 +149,27 @@ MergePlan merge(const QList<TaskItem> &local, const QList<OutboxOp> &pending, co
         if (task.clientId)
             byClientId.insert(*task.clientId, &task);
     }
+    QSet<QString> listed;
+    for (const RemoteTask &r : remote)
+        listed.insert(r.id);
     QSet<QString> seen;
     MergePlan plan;
     for (const RemoteTask &r : remote) {
         const TaskItem *found = byServerId.value(r.id, nullptr);
         if (!found && r.clientId)
             found = byClientId.value(*r.clientId, nullptr);
+        if (!found && r.clientId && !listed.contains(*r.clientId))
+            found = byServerId.value(*r.clientId, nullptr);
+        if (!found) {
+            const TaskItem *byClient = byClientId.value(r.id, nullptr);
+            if (byClient && (!byClient->serverId || !listed.contains(*byClient->serverId)))
+                found = byClient;
+        }
         const std::optional<TaskItem> row = found ? std::optional<TaskItem>(*found) : std::nullopt;
         if (row)
             seen.insert(row->localId);
-        if (row && row->serverUpdatedAt && r.updatedAt <= *row->serverUpdatedAt)
+        const std::optional<qint64> known = row && row->serverId == r.id ? row->serverUpdatedAt : std::nullopt;
+        if (row && known && r.updatedAt <= *known)
             continue;
         TaskItem merged = fromRemote(row, r);
         const FieldSet keep = row ? dirty.forTask(row->localId) : FieldSet();

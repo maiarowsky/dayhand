@@ -212,9 +212,12 @@ waking, before Wi-Fi is back) is retried after 5 seconds, at most three times in
 three), then at the usual interval; server errors are not. A local change still sends the outbox and reads
 immediately, even in the background. Project calls remain serialized with rounds and write the server's answer locally without a read.
 
-Each round retains all four snapshot queries. Trash is part of the complete task set (missing tasks are purged by
-the merger); projects supply membership and server capability; settings supply the timezone and notification
-rules and repair rejected settings edits. Reusing stale settings after draining the outbox could undo an accepted
+Each round retains all four snapshot queries. Trash is part of the complete task set: a known task confirmed
+missing (`not_found` on `app:getTask`) leaves the Mac only when it was already in the trash or when more than
+30 days have passed since the last snapshot; an active task missing within that window (for example after a server
+rollback) stays on the Mac and is queued to be sent again, with any waiting edits kept behind it. Projects supply
+membership and server capability; settings supply the timezone and notification rules and repair rejected settings
+edits. Reusing stale settings after draining the outbox could undo an accepted
 edit. These reads are not visibility-only data. A quiescent first hour takes 17 rounds / 68 snapshot queries,
 then 12 / 48 per idle hour; continuously changing foreground data, or returning to the app and clicking every
 15-20 seconds, takes at most 60 / 240. These counts include the initial

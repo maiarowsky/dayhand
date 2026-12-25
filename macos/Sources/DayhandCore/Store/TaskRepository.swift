@@ -14,6 +14,8 @@ public enum RepositoryError: Error, Hashable, Sendable {
  * `SyncEngine`'s project calls (`ProjectCalls.swift`).
  */
 public final class TaskRepository: Sendable {
+    public static let trashRetentionMs: Int64 = 30 * 24 * 60 * 60 * 1000
+
     public let database: AppDatabase
     let clock: @Sendable () -> Int64
     let newId: @Sendable () -> String
@@ -334,12 +336,42 @@ public final class TaskRepository: Sendable {
     /// not whether SQLite executed a write (equal settings/support are written on every snapshot).
     @discardableResult
     public func apply(_ snapshot: Snapshot) async throws -> Bool {
+        try await applySnapshot(snapshot).changed
+    }
+
+    /// Applies [snapshot] and also reports whether missing active tasks were re-queued to be sent again after a
+    /// server rollback within the 30-day trash window.
+    func applySnapshot(_ snapshot: Snapshot) async throws -> (changed: Bool, requeued: Bool) {
         let now = clock()
         let zone = localTimezone()
-        return try await writer.write { db in
+        let result = try await writer.write { db -> (changed: Bool, requeued: Bool) in
             let previousProjects = try Self.allProjects(db)
             let previousSupport = try Meta.projectSupport(db)
             let projects = try ProjectSync.apply(db, snapshot.projects)
+            let lastSnapshot = try Meta.lastSnapshotAt(db)
+            let withinTrashWindow = lastSnapshot.map { now - $0 < Self.trashRetentionMs } ?? true
+            let allLocal = try TaskItem.fetchAll(db)
+            let listed = Set(snapshot.tasks.flatMap { [$0.id, $0.clientId].compactMap { $0 } })
+            var toDelete: [String] = []
+            var toResend: [TaskItem] = []
+            for task in allLocal {
+                guard let serverId = task.serverId, snapshot.unknownTaskIds.contains(serverId),
+                      !listed.contains(serverId), task.clientId.map(listed.contains) != true else { continue }
+                let cameFromServer = task.serverUpdatedAt != nil || task.ref != nil
+                if task.inTrash || (cameFromServer && !withinTrashWindow) {
+                    toDelete.append(task.localId)
+                } else {
+                    toResend.append(task)
+                }
+            }
+            for localId in toDelete {
+                _ = try OutboxOp.filter(Column("taskLocalId") == localId).deleteAll(db)
+                _ = try TaskItem.deleteOne(db, key: localId)
+                try Self.dropUnsent(db, try Self.unsentNext(db, localId))
+            }
+            if !toResend.isEmpty {
+                try self.sendAgain(db, toResend, allTasks: allLocal, now: now, preserveProjects: projects.preservesLocalMembership)
+            }
             let local = try TaskItem.fetchAll(db)
             let pending = try OutboxOp.order(Column("seq")).fetchAll(db)
             let plan = SnapshotMerger.merge(local: local, pending: pending, remote: snapshot.tasks, nowMs: now, projects: projects)
@@ -350,9 +382,93 @@ public final class TaskRepository: Sendable {
             let mine = try Meta.settings(db, localTimezone: zone)
             let settings = SnapshotMerger.settings(local: mine, pending: pending, remote: snapshot.settings)
             try Meta.write(db, settings)
+            try Meta.writeLastSnapshotAt(db, now)
             let projectsChanged = try previousProjects != Self.allProjects(db) || previousSupport != Meta.projectSupport(db)
-            return !plan.upserts.isEmpty || !plan.deletes.isEmpty || settings != mine || projectsChanged
+            let changed = !toDelete.isEmpty || !toResend.isEmpty || !plan.upserts.isEmpty || !plan.deletes.isEmpty || settings != mine || projectsChanged
+            return (changed, !toResend.isEmpty)
         }
+        if result.requeued { onOutboxChanged() }
+        return result
+    }
+
+    /// Re-queues tasks confirmed missing on the server without any trace of deletion, keeping waiting user edits
+    /// behind the re-sent task.
+    private func sendAgain(_ db: Database, _ missing: [TaskItem], allTasks: [TaskItem], now: Int64, preserveProjects: Bool) throws {
+        let allOutbox = try OutboxOp.order(Column("seq")).fetchAll(db)
+        let completing = Set(allOutbox.filter { $0.mutation == Mutations.complete }.compactMap(\.taskLocalId))
+        let activeProjects = Set(try Project.fetchAll(db).filter { $0.serverId != nil && !$0.isArchived }.map(\.localId))
+        for task in missing {
+            guard let formerId = task.serverId else { continue }
+            let following = allOutbox.filter { $0.taskLocalId == task.localId && $0.mutation != Mutations.add }
+            let nextIsDue = completing.contains(task.localId) || (task.serverUpdatedAt == nil && !allTasks.contains { Self.follows($0, done: task) })
+            var sent = task
+            sent.serverId = nil
+            sent.clientId = task.clientId ?? formerId
+            sent.serverUpdatedAt = nil
+            sent.updatedAt = now
+            sent.isNow = false
+            if !preserveProjects, let projectId = sent.projectLocalId, !activeProjects.contains(projectId) {
+                sent.projectLocalId = nil
+            }
+            if sent.status == .done && !nextIsDue { sent.repeat = nil }
+            sent.proof = nil
+            sent.claimedBy = nil
+            sent.claimExpiresAt = nil
+            sent.ref = nil
+            sent.dependsOn = []
+            _ = try OutboxOp.filter(Column("taskLocalId") == task.localId).deleteAll(db)
+            try sent.save(db)
+            let done = sent.status == .done
+            var addTask = sent
+            if done { addTask.status = .todo }
+            var add = makeOp(Mutations.add, sent.localId, Self.resendAddArgs(addTask), now: now, clientId: sent.clientId)
+            try add.insert(db)
+            let completesLater = following.last { $0.mutation == Mutations.complete || $0.mutation == Mutations.setStatus }?.mutation == Mutations.complete
+            if done && !completesLater {
+                var complete = makeOp(Mutations.complete, sent.localId, [:], now: now)
+                try complete.insert(db)
+            }
+            let archivesLater = following.last { $0.mutation == Mutations.archive || $0.mutation == Mutations.restore }?.mutation == Mutations.archive
+            let trashesLater = following.last { $0.mutation == Mutations.softDelete || $0.mutation == Mutations.restore }?.mutation == Mutations.softDelete
+            for op in following {
+                var kept = op
+                kept.seq = nil
+                kept.attempts = 0
+                kept.lastError = nil
+                try kept.insert(db)
+            }
+            if sent.archivedAt != nil && !archivesLater {
+                var archive = makeOp(Mutations.archive, sent.localId, [:], now: now)
+                try archive.insert(db)
+            }
+            if sent.inTrash && !trashesLater {
+                var trash = makeOp(Mutations.softDelete, sent.localId, [:], now: now)
+                try trash.insert(db)
+            }
+        }
+    }
+
+    private static func follows(_ candidate: TaskItem, done: TaskItem) -> Bool {
+        func rule(_ task: TaskItem) -> RepeatRule? {
+            guard var r = task.repeat else { return nil }
+            r.count = nil
+            r.monthDay = nil
+            return r
+        }
+        return candidate.status != .done && !candidate.inTrash && candidate.title == done.title
+            && candidate.dueTime == done.dueTime && rule(candidate) == rule(done)
+    }
+
+    private static func resendAddArgs(_ task: TaskItem) -> [String: JSONValue] {
+        var args = addArgs(task)
+        if task.status == .doing { args["status"] = .string(TaskStatus.doing.rawValue) }
+        if let resumeNote = task.resumeNote { args["resumeNote"] = .string(resumeNote) }
+        if !task.acceptance.isEmpty {
+            args["acceptance"] = .array(task.acceptance.map { ["id": .string($0.id), "text": .string($0.text), "met": .bool($0.met)] })
+        }
+        if let plan = task.plan { args["plan"] = .string(plan) }
+        if let blockedReason = task.blockedReason { args["blockedReason"] = .string(blockedReason) }
+        return args
     }
 
     /// Replaces the cached history of [serverId] with the server's copy: the server's history is the whole truth.
@@ -495,7 +611,7 @@ public final class TaskRepository: Sendable {
         if changed { onOutboxChanged() }
     }
 
-    private static func nextOccurrencePrefix(_ localId: String) -> String {
+    static func nextOccurrencePrefix(_ localId: String) -> String {
         "repeat-" + SHA256.hash(data: Data(localId.utf8)).map { String(format: "%02x", $0) }.joined() + "-"
     }
 
@@ -653,6 +769,15 @@ enum Meta {
     static let settingsKey = "settings"
     static let planHealthKey = "planHealth"
     static let projectSupportKey = "projects"
+    static let lastSnapshotKey = "lastSnapshotAt"
+
+    static func lastSnapshotAt(_ db: Database) throws -> Int64? {
+        try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [lastSnapshotKey]).flatMap(Int64.init)
+    }
+
+    static func writeLastSnapshotAt(_ db: Database, _ at: Int64) throws {
+        try write(db, key: lastSnapshotKey, String(at))
+    }
 
     static func projectSupport(_ db: Database) throws -> ProjectSupport {
         try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [projectSupportKey])

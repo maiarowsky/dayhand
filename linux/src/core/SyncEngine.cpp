@@ -35,6 +35,12 @@ DrainResult OutboxProcessor::drain()
             store.acknowledge(*op, result.value);
             break;
         case SendResult::Kind::Rejected:
+            if (op->taskLocalId && op->mutation != Mutations::add && RemoteJson::isTaskNotFound(result.message)) {
+                store.recordFailure(*op, result.message);
+                failed.insert(op->seq);
+                afterFailure = false;
+                continue;
+            }
             store.reject(*op);
             break;
         case SendResult::Kind::Unauthorized:
@@ -100,28 +106,34 @@ SyncEngine::SyncEngine(TaskRepository &repository, MutationSender &sender, Snaps
 SyncStatus SyncEngine::round()
 {
     try {
-        OutboxProcessor processor(repository, sender);
-        DrainResult drained = processor.drain();
-        while (drained == DrainResult::MoreLeft)
-            drained = processor.drain();
-        if (drained == DrainResult::Unauthorized)
-            return {SyncStatus::Kind::SignedOut, 0, {}};
-        // On RetryLater the plan is read anyway: changes made elsewhere still show, and waiting ones keep their fields.
-        QStringList knownTaskIds;
-        for (const TaskItem &task : repository.allTasks()) {
-            if (task.serverId)
-                knownTaskIds.append(*task.serverId);
-        }
-        const SnapshotSource::Result read = source.snapshot(knownTaskIds);
-        if (read.unauthorized)
-            return {SyncStatus::Kind::SignedOut, 0, {}};
-        if (!read.snapshot)
-            return {SyncStatus::Kind::Offline, 0, read.reason};
-        repository.apply(*read.snapshot);
-        if (drained == DrainResult::RetryLater) {
-            const auto waiting = repository.next();
-            const QString reason = waiting && waiting->lastError ? *waiting->lastError : u"a change could not be sent"_s;
-            return {SyncStatus::Kind::Offline, 0, reason};
+        for (int pass = 0; pass < 2; ++pass) {
+            OutboxProcessor processor(repository, sender);
+            DrainResult drained = processor.drain();
+            while (drained == DrainResult::MoreLeft)
+                drained = processor.drain();
+            if (drained == DrainResult::Unauthorized)
+                return {SyncStatus::Kind::SignedOut, 0, {}};
+            // On RetryLater the plan is read anyway: changes made elsewhere still show, and waiting ones keep their fields.
+            QStringList knownTaskIds;
+            for (const TaskItem &task : repository.allTasks()) {
+                if (task.serverId)
+                    knownTaskIds.append(*task.serverId);
+            }
+            const SnapshotSource::Result read = source.snapshot(knownTaskIds);
+            if (read.unauthorized)
+                return {SyncStatus::Kind::SignedOut, 0, {}};
+            if (!read.snapshot)
+                return {SyncStatus::Kind::Offline, 0, read.reason};
+            const bool requeued = repository.applySnapshot(*read.snapshot);
+            if (requeued && pass == 0)
+                continue;
+            if (drained == DrainResult::RetryLater) {
+                if (const auto waiting = repository.next()) {
+                    const QString reason = waiting->lastError ? *waiting->lastError : u"a change could not be sent"_s;
+                    return {SyncStatus::Kind::Offline, 0, reason};
+                }
+            }
+            return {SyncStatus::Kind::Synced, clock(), {}};
         }
         return {SyncStatus::Kind::Synced, clock(), {}};
     } catch (const StoreError &error) {

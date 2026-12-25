@@ -5,6 +5,7 @@
 
 #include <QJsonValue>
 #include <QList>
+#include <QSet>
 #include <QString>
 
 #include <optional>
@@ -40,6 +41,8 @@ struct RemoteTask {
 struct Snapshot {
     QList<RemoteTask> tasks;
     ReminderSettings settings;
+    /// Server ids of known local tasks that `app:getTask` confirmed this server does not have (`not_found`).
+    QSet<QString> unknownTaskIds{};
 };
 
 /// What the server did with one mutation or query.
@@ -86,6 +89,8 @@ QJsonValue settingsJson(const ReminderSettings &settings);
 Snapshot snapshot(const QJsonValue &active, const QJsonValue &trash, const QJsonValue &settings);
 /// The `{code}` a ConvexError carries in its data, e.g. `unauthenticated`.
 QString errorCode(const QJsonValue &data);
+/// The server refused a task call because it has no such task (`loadTask` in `convex/lib/core.ts`).
+bool isTaskNotFound(const QString &message);
 
 } // namespace RemoteJson
 } // namespace dayhand

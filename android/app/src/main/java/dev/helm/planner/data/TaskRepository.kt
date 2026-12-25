@@ -37,7 +37,22 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+
+/** Stores when the last server snapshot was applied, so tasks missing within the 30-day trash window are never purged. */
+interface SnapshotClock {
+    suspend fun lastSnapshotAt(): Long?
+    suspend fun recordSnapshot(at: Long)
+    suspend fun clear()
+}
+
+private class MemorySnapshotClock : SnapshotClock {
+    @Volatile private var at: Long? = null
+    override suspend fun lastSnapshotAt(): Long? = at
+    override suspend fun recordSnapshot(at: Long) { this.at = at }
+    override suspend fun clear() { at = null }
+}
 
 /** What a restore did: tasks [added], tasks [alreadyHere] (same id on the phone) and skipped. */
 data class RestoreResult(val added: Int, val alreadyHere: Int)
@@ -66,6 +81,7 @@ class TaskRepository(
     projectRemote: suspend () -> dev.helm.planner.data.remote.TaskRemote? = { null },
     /** Reads a known task the snapshot's lists both miss ([MissingTasks]); null without a server. */
     private val taskQueries: suspend () -> dev.helm.planner.data.remote.QueryRunner? = { null },
+    private val snapshotClock: SnapshotClock = MemorySnapshotClock(),
 ) {
     val projectStore = ProjectRepository(db, newId, projectRemote) { applySnapshot(it) }
     val projects = projectStore.projects
@@ -486,16 +502,28 @@ class TaskRepository(
 
     /**
      * Queues a task with all it has as a new one. [formerId], its id on the server it came from, stays on the phone:
-     * the outbox adds the task only when the server has none with that id ([OutboxProcessor.FORMER_ID]).
+     * the outbox adds the task only when the server has none with that id ([OutboxProcessor.FORMER_ID]). Any user
+     * edits in [following] stay queued behind the re-sent task so they still apply if the original server returns.
      */
-    private suspend fun queueNew(task: Task, formerId: String?, now: Long) {
+    private suspend fun queueNew(
+        task: Task,
+        formerId: String?,
+        now: Long,
+        following: List<OutboxOp> = emptyList(),
+    ) {
         val copyOf = JsonObject(formerId?.let { mapOf(OutboxProcessor.FORMER_ID to JsonPrimitive(it)) }.orEmpty())
         val done = task.status == TaskStatus.DONE
         val args = addArgs(task.copy(status = if (done) TaskStatus.TODO else task.status))
         enqueue(Mutations.ADD, task.localId, JsonObject(args + copyOf), clientId = requireNotNull(task.clientId), now = now)
-        if (done) enqueue(Mutations.COMPLETE, task.localId, copyOf, now = now)
-        if (task.archivedAt != null) enqueue(Mutations.ARCHIVE, task.localId, copyOf, now = now)
-        if (task.inTrash) enqueue(Mutations.SOFT_DELETE, task.localId, copyOf, now = now)
+        val completesLater = following.lastOrNull { it.mutation in setOf(Mutations.COMPLETE, Mutations.SET_STATUS) }?.mutation == Mutations.COMPLETE
+        if (done && !completesLater) enqueue(Mutations.COMPLETE, task.localId, copyOf, now = now)
+        val archivesLater = following.lastOrNull { it.mutation in setOf(Mutations.ARCHIVE, Mutations.RESTORE) }?.mutation == Mutations.ARCHIVE
+        val trashesLater = following.lastOrNull { it.mutation in setOf(Mutations.SOFT_DELETE, Mutations.RESTORE) }?.mutation == Mutations.SOFT_DELETE
+        for (op in following) {
+            db.outbox().insert(op.copy(seq = 0, attempts = 0, lastError = null))
+        }
+        if (task.archivedAt != null && !archivesLater) enqueue(Mutations.ARCHIVE, task.localId, copyOf, now = now)
+        if (task.inTrash && !trashesLater) enqueue(Mutations.SOFT_DELETE, task.localId, copyOf, now = now)
     }
 
     /**
@@ -513,15 +541,22 @@ class TaskRepository(
     }
 
     /**
-     * Queues tasks this server does not have as new ones, as they are on the phone; that takes the place of the changes
-     * waiting for them. [projectIdHere] gives the id a task's project has on this server.
+     * Queues tasks this server does not have as new ones, as they are on the phone, keeping any waiting user edits
+     * behind the re-sent task. [projectIdHere] gives the id a task's project has on this server.
      */
     private suspend fun sendAgain(serverIds: Set<String>, projectIdHere: (String) -> String?) {
+        if (serverIds.isEmpty()) return
         val now = clock()
         val tasks = db.tasks().all()
-        val completing = db.outbox().all().filter { it.mutation == Mutations.COMPLETE }.map { it.taskLocalId }
+        val allOutbox = db.outbox().all()
+        val completing = allOutbox.filter { it.mutation == Mutations.COMPLETE }.map { it.taskLocalId }
         for (task in tasks) {
             val formerId = task.serverId?.takeIf { it in serverIds } ?: continue
+            val following = allOutbox.filter { op ->
+                op.taskLocalId == task.localId &&
+                    op.mutation != Mutations.ADD &&
+                    OutboxProcessor.FORMER_ID !in Json.parseToJsonElement(op.argsJson).jsonObject
+            }
             // Ticked off here and not sent yet, or sent and its next occurrence never came back: this server makes it.
             val nextIsDue = task.localId in completing || (task.serverUpdatedAt == null && tasks.none { it.follows(task) })
             val sent = task.copy(
@@ -540,7 +575,7 @@ class TaskRepository(
             )
             db.outbox().deleteForTask(task.localId)
             db.tasks().upsert(listOf(sent))
-            queueNew(sent, formerId, now)
+            queueNew(sent, formerId, now, following = following)
         }
     }
 
@@ -596,19 +631,22 @@ class TaskRepository(
      * Empties the phone: tasks, history and waiting changes. Used before the phone pairs with another server, so
      * the plan and the unsent changes of the old one cannot reach the new one.
      */
-    suspend fun clearAll() = db.withTransaction {
-        plansCleared++
-        db.outbox().deleteAll()
-        db.events().deleteAll()
-        db.tasks().deleteAll()
-        db.projects().deleteAll()
+    suspend fun clearAll() {
+        db.withTransaction {
+            plansCleared++
+            db.outbox().deleteAll()
+            db.events().deleteAll()
+            db.tasks().deleteAll()
+            db.projects().deleteAll()
+        }
+        snapshotClock.clear()
     }
 
     /**
      * Writes a server snapshot into Room (see [SnapshotMerger]). Returns false with nothing written when the server
      * knows none of the tasks the phone has from a server ([planQuestion] opens), or did not say whether it does, or
-     * when the phone was emptied since the snapshot's feed opened, at [cleared] of [plansCleared]. Tasks that went only
-     * to another server that answered meanwhile are queued for this one.
+     * when the phone was emptied since the snapshot's feed opened, at [cleared] of [plansCleared]. Tasks missing on
+     * the same plan without a trace of deletion within the 30-day trash window are queued to be sent again.
      */
     suspend fun applySnapshot(snapshot: RemoteEvent.Snapshot, cleared: Int = plansCleared): Boolean {
         val local = db.tasks().all()
@@ -624,17 +662,30 @@ class TaskRepository(
             }
             MissingTasks.Plan.UNSURE -> return false
         }
+        val now = clock()
+        val lastSnapshot = snapshotClock.lastSnapshotAt()
+        val withinTrashWindow = lastSnapshot == null || now - lastSnapshot < TRASH_RETENTION_MS
+        var resent = false
         val applied = db.withTransaction {
             if (plansCleared != cleared) return@withTransaction false
-            deleteByServerId(missing.unknown - missing.onlySent) // Purged: the server has the plan, but not these.
-            sendAgain(missing.onlySent) { it }
-            val pending = db.outbox().all()
             snapshot.projects?.let { remote ->
-                val projects = dev.helm.planner.sync.ProjectSnapshotMerger.merge(db.projects().all(), remote, clock())
+                val projects = dev.helm.planner.sync.ProjectSnapshotMerger.merge(db.projects().all(), remote, now)
                 db.projects().upsert(projects.upserts)
                 db.projects().delete(projects.deletes)
             }
-            val plan = SnapshotMerger.merge(db.tasks().all(), pending, snapshot.tasks + missing.found, clock())
+            val assignableProjects = db.projects().all().filter { it.assignable }.mapTo(HashSet()) { it.localId }
+            val byServer = db.tasks().all().filter { it.serverId != null }.associateBy { it.serverId }
+            val toResend = missing.unknown.filterTo(HashSet()) { id ->
+                val task = byServer[id] ?: return@filterTo false
+                !task.inTrash && (id in missing.onlySent || withinTrashWindow)
+            }
+            deleteByServerId(missing.unknown - toResend)
+            sendAgain(toResend) { projectId ->
+                if (snapshot.projects == null) projectId else projectId.takeIf { it in assignableProjects }
+            }
+            resent = toResend.isNotEmpty()
+            val pending = db.outbox().all()
+            val plan = SnapshotMerger.merge(db.tasks().all(), pending, snapshot.tasks + missing.found, now)
             val deletes = plan.deletes - missing.keep
             if (plan.upserts.isNotEmpty()) db.tasks().upsert(plan.upserts)
             if (deletes.isNotEmpty()) {
@@ -643,7 +694,8 @@ class TaskRepository(
             }
             true
         }
-        if (applied && missing.onlySent.isNotEmpty()) onOutboxChanged()
+        if (applied && plansCleared == cleared) snapshotClock.recordSnapshot(now)
+        if (applied && resent) onOutboxChanged()
         return applied
     }
 
@@ -712,5 +764,8 @@ class TaskRepository(
 
         /** SQL `LIKE` pattern of the sample tasks' ids. */
         private const val SAMPLE_PATTERN = SamplePlan.ID_PREFIX + "%"
+
+        /** How long the server keeps deleted tasks in the trash (`TRASH_RETENTION_MS` in `backend/convex/lib/taskOps.ts`). */
+        const val TRASH_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
     }
 }

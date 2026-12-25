@@ -91,12 +91,17 @@ QJsonValue settingsJson(const ReminderSettings &settings)
 
 Snapshot snapshot(const QJsonValue &active, const QJsonValue &trash, const QJsonValue &settingsValue)
 {
-    return {tasks(active) + tasks(trash), settings(settingsValue)};
+    return {tasks(active) + tasks(trash), settings(settingsValue), {}};
 }
 
 QString errorCode(const QJsonValue &data)
 {
     return data[u"code"].toString();
+}
+
+bool isTaskNotFound(const QString &message)
+{
+    return message == u"Task not found"_s || (message.contains(u"Task "_s) && message.contains(u" not found"_s));
 }
 
 } // namespace dayhand::RemoteJson

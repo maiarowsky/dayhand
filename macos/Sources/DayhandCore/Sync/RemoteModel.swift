@@ -81,11 +81,19 @@ public struct Snapshot: Hashable, Sendable {
     public var tasks: [RemoteTask]
     public var settings: ReminderSettings
     public var projects: [RemoteProject]?
+    /// Server ids of known local tasks that `app:getTask` confirmed this server does not have (`not_found`).
+    public var unknownTaskIds: Set<String>
 
-    public init(tasks: [RemoteTask], settings: ReminderSettings = ReminderSettings(), projects: [RemoteProject]? = nil) {
+    public init(
+        tasks: [RemoteTask],
+        settings: ReminderSettings = ReminderSettings(),
+        projects: [RemoteProject]? = nil,
+        unknownTaskIds: Set<String> = []
+    ) {
         self.tasks = tasks
         self.settings = settings
         self.projects = projects
+        self.unknownTaskIds = unknownTaskIds
     }
 }
 
@@ -173,6 +181,11 @@ public enum RemoteJSON {
     /// A server without projects refused a task change for its `projectId` argument (Convex's argument validator).
     public static func refusesProjectField(_ message: String) -> Bool {
         message.contains("extra field `projectId`")
+    }
+
+    /// The server refused a task call because it has no such task (`loadTask` in `convex/lib/core.ts`).
+    public static func isTaskNotFound(_ message: String) -> Bool {
+        message == "Task not found" || (message.contains("Task ") && message.contains(" not found"))
     }
 
     /**

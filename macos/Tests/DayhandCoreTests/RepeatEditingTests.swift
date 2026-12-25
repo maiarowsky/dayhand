@@ -504,7 +504,7 @@ struct OfflineRepeatTests {
             #expect(try await OutboxProcessor(store: repo, sender: remote, maxOps: 1).drain() == .moreLeft)
         }
         if removal == "trash" { server.editElsewhere(serverId, ["deletedAt": .of(clock.now)]) }
-        else { server.purge(serverId) }
+        else { clock.advance(31 * 24 * 60 * 60 * 1000); server.purge(serverId) }
         guard case .synced = await engine.round() else { Issue.record("expected synced"); return }
         #expect(try await disconnected.pendingOps().isEmpty)
         let remaining = try await disconnected.allTasks()

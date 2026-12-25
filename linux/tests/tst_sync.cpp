@@ -748,6 +748,90 @@ private slots:
         QVERIFY(w.local.repo.task(kept));
     }
 
+    void aTaskAddedAfterTheBackupSurvivesARollbackAndReturnsToTheServer()
+    {
+        World w;
+        w.server.addElsewhere(u"Before backup"_s, u"2026-10-22"_s);
+        const QString added = w.server.addElsewhere(u"After backup"_s, u"2026-10-23"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+        QCOMPARE(w.local.repo.allTasks().size(), 2);
+
+        w.local.clock += 60 * 60 * 1000;
+        w.server.purge(added);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+
+        QStringList localTitles;
+        for (const TaskItem &task : w.local.repo.allTasks())
+            localTitles.append(task.title);
+        localTitles.sort();
+        QCOMPARE(localTitles, (QStringList{u"After backup"_s, u"Before backup"_s}));
+        QStringList serverTitles;
+        for (const QJsonObject &task : w.server.allTasks())
+            serverTitles.append(task[u"title"].toString());
+        serverTitles.sort();
+        QCOMPARE(serverTitles, (QStringList{u"After backup"_s, u"Before backup"_s}));
+        QCOMPARE(w.local.repo.pendingCount(), 0);
+    }
+
+    void aPendingEditToATaskMissingAfterRollbackSurvivesAndReachesTheServer()
+    {
+        World w;
+        w.server.addElsewhere(u"Before backup"_s);
+        const QString added = w.server.addElsewhere(u"After backup"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+
+        w.local.repo.rename(added, u"After backup, edited offline"_s);
+        w.local.clock += 60 * 60 * 1000;
+        w.server.purge(added);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+
+        QVERIFY(w.server.taskTitled(u"After backup, edited offline"_s));
+        QCOMPARE(w.local.repo.pendingCount(), 0);
+    }
+
+    void aTaskPurgedWhileOfflineMoreThan30DaysDoesNotComeBack()
+    {
+        World w;
+        w.server.addElsewhere(u"Kept"_s);
+        const QString gone = w.server.addElsewhere(u"Trashed and purged while away"_s);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+
+        w.local.clock += 31LL * 24 * 60 * 60 * 1000;
+        w.server.purge(gone);
+        QCOMPARE(w.engine.round().kind, SyncStatus::Kind::Synced);
+
+        QCOMPARE(w.local.repo.allTasks().size(), 1);
+        QCOMPARE(w.local.repo.allTasks().first().title, u"Kept"_s);
+        QCOMPARE(w.server.allTasks().size(), 1);
+    }
+
+    void aSecondComputerMatchesTheTaskTheFirstOneResentWithoutDoublingIt()
+    {
+        World w1;
+        Local local2;
+        int revoked2 = 0;
+        PairingApi api2{w1.server};
+        DeviceTokens tokens2{FakeServer::site, FakeServer::deviceToken, api2, [&] { ++revoked2; },
+                             [&] { return local2.clock; }};
+        ConvexRemote remote2{FakeServer::cloud, tokens2, w1.server};
+        SyncEngine engine2{local2.repo, remote2, remote2, [&] { return local2.clock; }};
+
+        w1.server.addElsewhere(u"Before backup"_s);
+        const QString added = w1.server.addElsewhere(u"After backup"_s);
+        QCOMPARE(w1.engine.round().kind, SyncStatus::Kind::Synced);
+        QCOMPARE(engine2.round().kind, SyncStatus::Kind::Synced);
+
+        w1.local.clock += 60 * 60 * 1000;
+        local2.clock += 60 * 60 * 1000;
+        w1.server.purge(added);
+        QCOMPARE(w1.engine.round().kind, SyncStatus::Kind::Synced);
+        QCOMPARE(engine2.round().kind, SyncStatus::Kind::Synced);
+
+        QCOMPARE(w1.server.allTasks().size(), 2);
+        QCOMPARE(w1.local.repo.allTasks().size(), 2);
+        QCOMPARE(local2.repo.allTasks().size(), 2);
+    }
+
     void theWorkerSyncsOnItsOwnThreadAndAgainWhenPoked()
     {
         // A real worker needs a reachable server; without one it reports Offline and keeps the change waiting.

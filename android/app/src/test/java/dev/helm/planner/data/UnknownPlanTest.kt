@@ -82,7 +82,7 @@ class UnknownPlanTest {
     }
 
     @Test fun aTaskPurgedElsewhereGoesWhileTheServerKnowsAnother() = runBlocking {
-        val gone = server.make("Gone")
+        val gone = server.make("Gone", buildJsonObject { put("deletedAt", 5) })
         server.make("Kept")
         receive()
         server.purge(gone)
@@ -92,11 +92,12 @@ class UnknownPlanTest {
     }
 
     @Test fun aPurgedTaskTakesTheChangesWaitingForItAlong() = runBlocking {
-        val gone = server.make("Gone")
+        val gone = server.make("Gone", buildJsonObject { put("deletedAt", 5) })
         server.make("Kept")
         receive()
         server.purge(gone)
-        repository.rename(gone, "Renamed too late")
+        repository.restore(gone)
+        repository.moveToTrash(gone)
         sync()
         assertEquals(listOf("Kept"), titles())
         assertTrue(db.outbox().all().isEmpty())
@@ -178,7 +179,7 @@ class UnknownPlanTest {
     }
 
     @Test fun aTaskTheServerStillHasInTheTrashIsEnoughForTheSamePlan() = runBlocking {
-        val gone = server.make("Gone")
+        val gone = server.make("Gone", buildJsonObject { put("deletedAt", 5) })
         server.make("Thrown away", buildJsonObject { put("deletedAt", 5) })
         receive()
         server.purge(gone)

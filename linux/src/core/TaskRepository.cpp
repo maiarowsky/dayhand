@@ -17,6 +17,57 @@ namespace dayhand {
 namespace {
 
 const QString settingsKey = u"settings"_s;
+const QString lastSnapshotKey = u"lastSnapshotAt"_s;
+
+bool follows(const TaskItem &candidate, const TaskItem &done)
+{
+    auto norm = [](const std::optional<RepeatRule> &rule) -> std::optional<RepeatRule> {
+        if (!rule)
+            return std::nullopt;
+        RepeatRule copy = *rule;
+        copy.count.reset();
+        copy.monthDay.reset();
+        return copy;
+    };
+    return candidate.status != TaskStatus::Done && !candidate.inTrash() && candidate.title == done.title
+        && candidate.dueTime == done.dueTime && norm(candidate.repeat) == norm(done.repeat);
+}
+
+QJsonObject resendAddArgs(const TaskItem &task)
+{
+    QJsonObject args{{u"title"_s, task.title}};
+    if (task.note)
+        args.insert(u"note", *task.note);
+    if (task.dueDate)
+        args.insert(u"dueDate", *task.dueDate);
+    if (task.dueTime)
+        args.insert(u"dueTime", *task.dueTime);
+    if (task.status == TaskStatus::Doing)
+        args.insert(u"status", statusWire(TaskStatus::Doing));
+    if (task.resumeNote)
+        args.insert(u"resumeNote", *task.resumeNote);
+    if (task.repeat)
+        args.insert(u"repeat", task.repeat->wire());
+    if (!task.links.isEmpty()) {
+        QJsonArray links;
+        for (const TaskLink &link : task.links)
+            links.append(link.wire());
+        args.insert(u"links", links);
+    }
+    if (!task.checklist.isEmpty()) {
+        QJsonArray checklist;
+        for (const ChecklistItem &item : task.checklist)
+            checklist.append(item.wire());
+        args.insert(u"checklist", checklist);
+    }
+    if (task.reminders) {
+        QJsonArray reminders;
+        for (const TaskReminder &reminder : *task.reminders)
+            reminders.append(reminder.wire());
+        args.insert(u"reminders", reminders);
+    }
+    return args;
+}
 
 QString titleError()
 {
@@ -280,10 +331,46 @@ void TaskRepository::updateSettings(const QJsonObject &patch)
     changed();
 }
 
-void TaskRepository::apply(const Snapshot &snapshot)
+bool TaskRepository::applySnapshot(const Snapshot &snapshot)
 {
     const qint64 now = hooks.clock();
+    bool requeued = false;
     Transaction transaction(db);
+    std::optional<qint64> lastSnapshot;
+    if (const auto stored = db.meta(lastSnapshotKey)) {
+        bool ok = false;
+        const qint64 value = stored->toLongLong(&ok);
+        if (ok)
+            lastSnapshot = value;
+    }
+    const bool withinTrashWindow = !lastSnapshot || (now - *lastSnapshot < trashRetentionMs);
+    const QList<TaskItem> allLocal = db.tasks();
+    QSet<QString> listed;
+    for (const RemoteTask &r : snapshot.tasks) {
+        listed.insert(r.id);
+        if (r.clientId)
+            listed.insert(*r.clientId);
+    }
+    QStringList toDelete;
+    QList<TaskItem> toResend;
+    for (const TaskItem &task : allLocal) {
+        if (!task.serverId || !snapshot.unknownTaskIds.contains(*task.serverId))
+            continue;
+        if (listed.contains(*task.serverId) || (task.clientId && listed.contains(*task.clientId)))
+            continue;
+        if (task.inTrash() || (task.serverUpdatedAt && !withinTrashWindow))
+            toDelete.append(task.localId);
+        else
+            toResend.append(task);
+    }
+    for (const QString &localId : toDelete) {
+        db.removeOpsOf(localId);
+        db.removeTask(localId);
+    }
+    if (!toResend.isEmpty()) {
+        sendAgain(toResend, allLocal, now);
+        requeued = true;
+    }
     const QList<OutboxOp> pending = db.pendingOps();
     const MergePlan plan = SnapshotMerger::merge(db.tasks(), pending, snapshot.tasks, now);
     // Deletes first: a task purged on the server frees its serverId before another row could take it.
@@ -293,7 +380,82 @@ void TaskRepository::apply(const Snapshot &snapshot)
         db.save(task);
     const ReminderSettings merged = SnapshotMerger::mergeSettings(settings(), pending, snapshot.settings);
     db.setMeta(settingsKey, json::encode(RemoteJson::settingsJson(merged).toObject()));
+    db.setMeta(lastSnapshotKey, QString::number(now));
     transaction.commit();
+    if (requeued)
+        changed();
+    return requeued;
+}
+
+void TaskRepository::sendAgain(const QList<TaskItem> &missing, const QList<TaskItem> &allTasks, qint64 now)
+{
+    const QList<OutboxOp> allOutbox = db.pendingOps();
+    QSet<QString> completing;
+    for (const OutboxOp &op : allOutbox) {
+        if (op.mutation == Mutations::complete && op.taskLocalId)
+            completing.insert(*op.taskLocalId);
+    }
+    for (const TaskItem &task : missing) {
+        if (!task.serverId)
+            continue;
+        const QString formerId = *task.serverId;
+        QList<OutboxOp> following;
+        for (const OutboxOp &op : allOutbox) {
+            if (op.taskLocalId == task.localId && op.mutation != Mutations::add)
+                following.append(op);
+        }
+        const bool hasFollowup = std::any_of(allTasks.begin(), allTasks.end(),
+                                             [&task](const TaskItem &other) { return follows(other, task); });
+        const bool nextIsDue = completing.contains(task.localId) || (!task.serverUpdatedAt && !hasFollowup);
+        TaskItem sent = task;
+        sent.serverId.reset();
+        if (!sent.clientId)
+            sent.clientId = formerId;
+        sent.serverUpdatedAt.reset();
+        sent.updatedAt = now;
+        sent.isNow = false;
+        if (sent.status == TaskStatus::Done && !nextIsDue)
+            sent.repeat.reset();
+        db.removeOpsOf(task.localId);
+        db.save(sent);
+
+        const bool done = sent.status == TaskStatus::Done;
+        TaskItem addTask = sent;
+        if (done)
+            addTask.status = TaskStatus::Todo;
+        OutboxOp addOp = makeOp(Mutations::add, sent.localId, resendAddArgs(addTask), now, sent.clientId);
+        db.insert(addOp);
+
+        QString lastStatusMutation;
+        QString lastArchiveMutation;
+        QString lastTrashMutation;
+        for (const OutboxOp &op : following) {
+            if (op.mutation == Mutations::complete || op.mutation == Mutations::setStatus)
+                lastStatusMutation = op.mutation;
+            if (op.mutation == Mutations::archive || op.mutation == Mutations::restore)
+                lastArchiveMutation = op.mutation;
+            if (op.mutation == Mutations::softDelete || op.mutation == Mutations::restore)
+                lastTrashMutation = op.mutation;
+        }
+        if (done && lastStatusMutation != Mutations::complete) {
+            OutboxOp completeOp = makeOp(Mutations::complete, sent.localId, {}, now);
+            db.insert(completeOp);
+        }
+        for (OutboxOp kept : following) {
+            kept.seq = 0;
+            kept.attempts = 0;
+            kept.lastError.reset();
+            db.insert(kept);
+        }
+        if (sent.archivedAt && lastArchiveMutation != Mutations::archive) {
+            OutboxOp archiveOp = makeOp(Mutations::archive, sent.localId, {}, now);
+            db.insert(archiveOp);
+        }
+        if (sent.inTrash() && lastTrashMutation != Mutations::softDelete) {
+            OutboxOp trashOp = makeOp(Mutations::softDelete, sent.localId, {}, now);
+            db.insert(trashOp);
+        }
+    }
 }
 
 std::optional<QString> TaskRepository::serverIdOf(const QString &taskLocalId) const

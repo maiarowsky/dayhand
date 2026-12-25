@@ -39,6 +39,8 @@ public:
         std::function<void()> onChanged;
     };
 
+    static constexpr qint64 trashRetentionMs = 30LL * 24 * 60 * 60 * 1000;
+
     TaskRepository(Database &database, Hooks hooks);
 
     Database &database() { return db; }
@@ -83,7 +85,9 @@ public:
 
     // Server snapshots
     /// Writes a server snapshot into the database, keeping task and settings fields with pending changes.
-    void apply(const Snapshot &snapshot);
+    void apply(const Snapshot &snapshot) { applySnapshot(snapshot); }
+    /// Writes a server snapshot and returns true when missing active tasks were re-queued to be sent again.
+    bool applySnapshot(const Snapshot &snapshot);
     /// Forgets every task and waiting change (pairing with another account).
     void eraseAll() { db.eraseAll(); }
 
@@ -107,6 +111,7 @@ private:
     void overtakeNow(qint64 seq);
     OutboxOp makeOp(const QString &mutation, const std::optional<QString> &taskLocalId, QJsonObject args, qint64 now,
                     const std::optional<QString> &clientId = std::nullopt);
+    void sendAgain(const QList<TaskItem> &missing, const QList<TaskItem> &allTasks, qint64 now);
     void changed();
 
     Database &db;

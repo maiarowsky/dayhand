@@ -181,30 +181,32 @@ public actor SyncEngine {
 
     private func sendAndRead() async -> (SyncStatus, Bool) {
         do {
-            let processor = OutboxProcessor(store: repository, sender: sender)
-            var drained = try await processor.drain()
-            while drained == .moreLeft { drained = try await processor.drain() }
-            switch drained {
-            case .unauthorized: return (.signedOut, false)
-            case .retryLater:
-                // Read anyway: changes made elsewhere still show, and the waiting ones keep their fields.
-                break
-            case .done, .moreLeft: break
-            }
-            let knownTaskIds = try await repository.allTasks().compactMap(\.serverId)
-            switch await source.snapshot(knownTaskIds: knownTaskIds) {
-            case .success(let snapshot):
-                let changed = try await repository.apply(snapshot)
-                if drained == .retryLater {
-                    let waiting = try await repository.next()
-                    return (.offline(waiting?.lastError ?? "a change could not be sent"), changed)
+            var anyChanged = false
+            for pass in 0..<2 {
+                let processor = OutboxProcessor(store: repository, sender: sender)
+                var drained = try await processor.drain()
+                while drained == .moreLeft { drained = try await processor.drain() }
+                switch drained {
+                case .unauthorized: return (.signedOut, anyChanged)
+                case .retryLater, .done, .moreLeft: break
                 }
-                return (.synced(at: Clock.nowMs()), changed)
-            case .failure(.unauthorized):
-                return (.signedOut, false)
-            case .failure(.failed(let reason)):
-                return (.offline(reason), false)
+                let knownTaskIds = try await repository.allTasks().compactMap(\.serverId)
+                switch await source.snapshot(knownTaskIds: knownTaskIds) {
+                case .success(let snapshot):
+                    let (changed, requeued) = try await repository.applySnapshot(snapshot)
+                    anyChanged = anyChanged || changed
+                    if requeued && pass == 0 { continue }
+                    if drained == .retryLater, let waiting = try await repository.next() {
+                        return (.offline(waiting.lastError ?? "a change could not be sent"), anyChanged)
+                    }
+                    return (.synced(at: Clock.nowMs()), anyChanged)
+                case .failure(.unauthorized):
+                    return (.signedOut, anyChanged)
+                case .failure(.failed(let reason)):
+                    return (.offline(reason), anyChanged)
+                }
             }
+            return (.synced(at: Clock.nowMs()), anyChanged)
         } catch {
             return (.offline(String(describing: type(of: error))), false)
         }

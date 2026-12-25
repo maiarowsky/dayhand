@@ -66,7 +66,8 @@ public struct ConvexRemote: MutationSender, SnapshotSource, QueryRunner {
         case let other: return .failure(Self.feedError(other))
         }
         var snapshot = RemoteJSON.snapshot(tasks: taskList, trash: trashList, settings: settingsValue, projects: projectList)
-        let missing = Set(knownTaskIds).subtracting(snapshot.tasks.map(\.id))
+        let listed = Set(snapshot.tasks.flatMap { [$0.id, $0.clientId].compactMap { $0 } })
+        let missing = Set(knownTaskIds).subtracting(listed)
         for id in missing.sorted() {
             switch await query(RemoteJSON.queryTask, args: ["taskId": .string(id)]) {
             case .applied(let value):
@@ -74,7 +75,9 @@ public struct ConvexRemote: MutationSender, SnapshotSource, QueryRunner {
                     return .failure(.failed("unreadable task"))
                 }
                 if value["task"]?["proposedAt"]?.double == nil || task.deletedAt != nil { snapshot.tasks.append(task) }
-            case .rejected(let message) where message.contains("Task \(id) not found") || message.contains("taskId must be a task id"):
+            case .rejected(let message) where message.contains("Task \(id) not found"):
+                snapshot.unknownTaskIds.insert(id)
+            case .rejected(let message) where message.contains("taskId must be a task id"):
                 break
             case let other:
                 return .failure(Self.feedError(other))

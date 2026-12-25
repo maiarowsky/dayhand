@@ -14,6 +14,7 @@ import dev.helm.planner.auth.PairingApi
 import dev.helm.planner.auth.StaticTokens
 import dev.helm.planner.calendar.CalendarFeedApi
 import dev.helm.planner.connections.AgentConnectionsApi
+import dev.helm.planner.data.SnapshotClock
 import dev.helm.planner.data.TaskRepository
 import dev.helm.planner.data.local.HelmDatabase
 import dev.helm.planner.data.remote.ConvexTaskFeed
@@ -94,6 +95,11 @@ class AppContainer(context: Context) {
         },
         repeatsOnPhone = { settings.current().takeIf { it.isLocal }?.let { HelmDates.localDate(System.currentTimeMillis(), it.timezone) } },
         taskQueries = { settings.current().backend?.let { HttpTaskRemote(it.url, tokensFor(it)) } },
+        snapshotClock = object : SnapshotClock {
+            override suspend fun lastSnapshotAt(): Long? = settings.lastSnapshotAt()
+            override suspend fun recordSnapshot(at: Long) = settings.setLastSnapshotAt(at)
+            override suspend fun clear() = settings.clearLastSnapshotAt()
+        },
     )
     val liveSync = LiveSync(settings, repository, ::feedFor)
 

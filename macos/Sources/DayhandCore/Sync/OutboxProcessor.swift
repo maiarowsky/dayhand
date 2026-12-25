@@ -50,9 +50,14 @@ public struct OutboxProcessor: Sendable {
 
     public func drain() async throws -> DrainResult {
         var stuck: [OutboxOp] = []
+        var missingTasks: Set<String> = []
         var decided = 0
         while let op = try await store.next(after: stuck.last?.seq) {
-            if try await waits(op, for: stuck) {
+            if try await waits(op, for: stuck, missingTasks: missingTasks) {
+                if let localId = op.taskLocalId,
+                   missingTasks.contains(where: { localId.hasPrefix(TaskRepository.nextOccurrencePrefix($0)) }) {
+                    missingTasks.insert(localId)
+                }
                 stuck.append(op)
                 continue
             }
@@ -60,6 +65,9 @@ public struct OutboxProcessor: Sendable {
             switch try await send(op) {
             case .decided:
                 decided += 1
+            case .taskMissing:
+                if let localId = op.taskLocalId { missingTasks.insert(localId) }
+                stuck.append(op)
             case .undecided:
                 guard op.attempts + 1 >= Self.patience else { return .retryLater }
                 stuck.append(op)
@@ -75,6 +83,8 @@ public struct OutboxProcessor: Sendable {
     private enum Outcome {
         /// Gone from the queue, or changed so that it goes again at once.
         case decided
+        /// The server has no such task; hold back only this task's ops until the snapshot decides rollback vs purge.
+        case taskMissing
         case undecided, noAnswer, unauthorized
     }
 
@@ -91,6 +101,10 @@ public struct OutboxProcessor: Sendable {
             try await store.acknowledge(op, value: value)
             return .decided
         case .rejected(let message):
+            if op.mutation != Mutations.add, op.taskLocalId != nil, RemoteJSON.isTaskNotFound(message) {
+                try await store.recordFailure(op, reason: message)
+                return .taskMissing
+            }
             try await store.reject(op, reason: message)
             return .decided
         case .undecided(let message):
@@ -107,11 +121,14 @@ public struct OutboxProcessor: Sendable {
     }
 
     /// Whether [op] builds on a stuck change: one about the same task, the completion that makes the task of [op] on the
-    /// server, or, when both are [acrossTasks], one of the same kind.
-    private func waits(_ op: OutboxOp, for stuck: [OutboxOp]) async throws -> Bool {
+    /// server, an unsent occurrence of a parent missing on the server, or, when both are [acrossTasks], one of the same kind.
+    private func waits(_ op: OutboxOp, for stuck: [OutboxOp], missingTasks: Set<String>) async throws -> Bool {
         if Self.acrossTasks.contains(op.mutation), stuck.contains(where: { $0.mutation == op.mutation }) { return true }
         guard let localId = op.taskLocalId else { return false }
         if stuck.contains(where: { $0.taskLocalId == localId }) { return true }
+        if missingTasks.contains(where: { localId.hasPrefix(TaskRepository.nextOccurrencePrefix($0)) }) {
+            return try await store.serverIdOf(localId) == nil
+        }
         guard stuck.contains(where: { $0.shownNext == localId }) else { return false }
         return try await store.serverIdOf(localId) == nil
     }
