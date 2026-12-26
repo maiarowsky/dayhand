@@ -318,7 +318,8 @@ without compiling it, so after a change run `scripts/compile-strings.sh`, which 
 into the `.lproj` folders the package ships, and commit both; `swift test` fails while they differ. Code takes a
 text with `tr("Every \(n) days")`; the key is the English text with `%lld` for a whole number and `%@` for text.
 A locally built app is for the Mac that built it; `scripts/release-app.sh` makes one that other Macs accept
-([docs/macos.md](../docs/macos.md#releasing)). After each rebuild macOS may ask once whether Dayhand may use its Keychain item.
+([docs/macos.md](../docs/macos.md#releasing)). After each rebuild macOS may ask once whether Dayhand may
+use its Keychain item.
 
 `swift run Dayhand` starts the app without a bundle, which is enough for the screens and sync but not for
 notifications or the `dayhand://` link (both need the bundle id).
