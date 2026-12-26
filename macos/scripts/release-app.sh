@@ -96,7 +96,6 @@ else
   xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null || fail "Apple does not accept the notarytool profile $PROFILE"
 fi
 
-rm -rf "$OUT"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 trap 'exit 1' INT TERM
@@ -216,5 +215,6 @@ if not all(signed):
 EOF
 
 mkdir -p "$ROOT/dist"
+rm -rf "$OUT"
 mv "$UPDATES" "$OUT"
 echo "Ready in $OUT ($VERSION, build $BUILD_NUMBER, $([ "$REHEARSAL" = 1 ] && echo rehearsal || echo "signed and notarized"))"
