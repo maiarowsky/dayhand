@@ -92,7 +92,8 @@ gh release upload dayhand-macos-appcast dist/release-X.Y.Z/appcast.xml --clobber
 
 The script reads the published appcast first and adds the new version to it. It stops, and leaves no
 `dist/release-X.Y.Z`, when something is missing, the signature is not valid, Apple or Gatekeeper refuses the app, the
-private key does not match the public one, or a newer build is already published.
+private key does not match the public one, or the build or version is not newer than the published ones. To turn a
+preview into a stable release, build it again from a later commit with its own version.
 
 `DAYHAND_RELEASE_NOTES=<file>` (`.html`, `.md` or `.txt`) adds release notes, which the window shows as plain text, up
 to about 600 characters. `DAYHAND_CHANNEL=preview` makes a preview: only Macs with **Include preview versions** see it.
@@ -101,10 +102,10 @@ when it compares versions.
 
 **Rehearsal.** `DAYHAND_VERSION=X.Y.Z scripts/release-app.sh --rehearsal` goes through the same steps without a
 certificate, Apple or the Keychain: an ad hoc signature and a throwaway EdDSA key. The rehearsal app has its own
-bundle id and data folder, so it does not touch your Dayhand. To try an update, make two rehearsals with
-`DAYHAND_APPCAST_URL=http://127.0.0.1:<port>/appcast.xml` and rising `DAYHAND_BUILD` numbers, open the older app
-and serve the newer one's folder at that address. While the second is built, the address has to answer too (404 is
-fine).
+bundle id and data folder, so it does not touch your Dayhand, and it needs no server. To try an update, make two
+rehearsals with `DAYHAND_APPCAST_URL=http://127.0.0.1:<port>/appcast.xml` and rising `DAYHAND_BUILD` numbers, open the
+older app and serve the newer one's folder at that address. With `DAYHAND_APPCAST_URL` set, the address has to answer
+during every rehearsal (404 is fine), as it does for a release.
 
 ### What the scripts and the app do (no secrets)
 

@@ -16,10 +16,12 @@
 #   DAYHAND_RELEASE_NOTES        an .html, .md or .txt file for the update window
 #   DAYHAND_CHANNEL              "preview": only Macs that include preview versions see it
 #   DAYHAND_APPCAST_URL          where installed apps look for updates; the archive is published next to it
+#   DAYHAND_BUILD                the build number (default: the commit count); it has to rise with every release
 #
 # A rehearsal signs ad hoc, skips Apple, and makes a throwaway EdDSA key in dist/rehearsal.key, shared by later
 # rehearsals so that one can update to the next. Its app has its own bundle id, keeps its plan in dist/rehearsal-data
-# and its sign-in in memory, and does not open dayhand:// links, so it never touches the Dayhand on this Mac.
+# and its sign-in in memory, and does not open dayhand:// links, so it never touches the Dayhand on this Mac. It
+# reads an appcast only when DAYHAND_APPCAST_URL names one.
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -41,7 +43,14 @@ esac
 
 VERSION=${DAYHAND_VERSION:-}
 printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || fail "set DAYHAND_VERSION to X.Y.Z"
-APPCAST_URL=${DAYHAND_APPCAST_URL:-https://github.com/maiarowsky/dayhand/releases/download/dayhand-macos-appcast/appcast.xml}
+APPCAST_URL=${DAYHAND_APPCAST_URL:-}
+if [ -z "$APPCAST_URL" ]; then
+  if [ "$REHEARSAL" = 1 ]; then
+    APPCAST_URL=http://127.0.0.1/appcast.xml
+  else
+    APPCAST_URL=https://github.com/maiarowsky/dayhand/releases/download/dayhand-macos-appcast/appcast.xml
+  fi
+fi
 [ "${APPCAST_URL##*/}" = appcast.xml ] || fail "DAYHAND_APPCAST_URL must end in /appcast.xml"
 NOTES=${DAYHAND_RELEASE_NOTES:-}
 if [ -n "$NOTES" ]; then
@@ -94,20 +103,41 @@ trap 'exit 1' INT TERM
 UPDATES="$WORK/updates"
 mkdir "$UPDATES"
 
-# generate_appcast adds to the appcast it finds, so earlier versions stay listed.
-status=$(curl -sSL -o "$WORK/published.xml" -w '%{http_code}' "$APPCAST_URL") || fail "could not read $APPCAST_URL"
-case "$status" in
-  200) mv "$WORK/published.xml" "$UPDATES/appcast.xml" ;;
-  404) echo "No appcast is published at $APPCAST_URL yet: this is its first version." ;;
-  *) fail "$APPCAST_URL answered $status" ;;
-esac
+BUILD_NUMBER=${DAYHAND_BUILD:-$(git -C "$ROOT" rev-list --count HEAD)}
+printf '%s' "$BUILD_NUMBER" | grep -Eq '^[0-9]+$' || fail "DAYHAND_BUILD must be a whole number"
+ARCHIVE="$UPDATES/Dayhand-Planner-$VERSION.zip"
 
-DAYHAND_CONFIGURATION=release DAYHAND_ARCHS="arm64 x86_64" DAYHAND_VERSION="$VERSION" \
-  DAYHAND_APPCAST_URL="$APPCAST_URL" DAYHAND_SPARKLE_PUBLIC_KEY="$PUBLIC_KEY" "$ROOT/scripts/build-app.sh"
+# generate_appcast adds to the appcast it finds, so earlier versions stay listed.
+if [ "$REHEARSAL" = 0 ] || [ -n "${DAYHAND_APPCAST_URL:-}" ]; then
+  status=$(curl -sSL -o "$WORK/published.xml" -w '%{http_code}' "$APPCAST_URL") || fail "could not read $APPCAST_URL"
+  case "$status" in
+    200) mv "$WORK/published.xml" "$UPDATES/appcast.xml" ;;
+    404) echo "No appcast is published at $APPCAST_URL yet: this is its first version." ;;
+    *) fail "$APPCAST_URL answered $status" ;;
+  esac
+fi
+# Before the build and Apple, because generate_appcast accepts both: an older build would never be offered, and a
+# repeated one changes the published entry in place, which keeps its channel, so a preview would never become stable.
+if [ -f "$UPDATES/appcast.xml" ]; then
+  python3 -I - "$UPDATES/appcast.xml" "$BUILD_NUMBER" "${ARCHIVE##*/}" <<'EOF' || fail "this version cannot follow the published ones"
+import sys
+import xml.etree.ElementTree as ElementTree
+sparkle = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
+path, build, archive = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+for item in ElementTree.parse(path).iter("item"):
+    published = int(item.findtext(sparkle + "version"))
+    if published >= build:
+        sys.exit(f"build {published} is already published; this build is {build} and has to be newer")
+    if item.find("enclosure").get("url").rsplit("/", 1)[-1] == archive:
+        sys.exit(f"{archive} is already published; choose another DAYHAND_VERSION")
+EOF
+fi
+
 APP="$WORK/$NAME.app"
-ditto "$ROOT/dist/Dayhand.app" "$APP"
+DAYHAND_CONFIGURATION=release DAYHAND_ARCHS="arm64 x86_64" DAYHAND_VERSION="$VERSION" DAYHAND_BUILD="$BUILD_NUMBER" \
+  DAYHAND_APPCAST_URL="$APPCAST_URL" DAYHAND_SPARKLE_PUBLIC_KEY="$PUBLIC_KEY" DAYHAND_APP_OUT="$APP" \
+  "$ROOT/scripts/build-app.sh"
 PLIST="$APP/Contents/Info.plist"
-BUILD_NUMBER=$(plutil -extract CFBundleVersion raw "$PLIST")
 
 if [ "$REHEARSAL" = 1 ]; then
   plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$PLIST"
@@ -143,7 +173,6 @@ else
 fi
 codesign --verify --deep --strict "$APP" || fail "the signature is not valid"
 
-ARCHIVE="$UPDATES/Dayhand-Planner-$VERSION.zip"
 if [ "$REHEARSAL" = 0 ]; then
   ditto -c -k --keepParent "$APP" "$WORK/notarize.zip"
   # notarytool can exit with 0 when Apple refuses the app, so the status decides.
@@ -156,8 +185,10 @@ if [ "$REHEARSAL" = 0 ]; then
   fi
   xcrun stapler staple "$APP"
   xcrun stapler validate "$APP"
-  spctl --assess --type execute --verbose=2 "$APP" 2>&1 | tee "$WORK/gatekeeper.txt"
-  grep -Fq "source=Notarized Developer ID" "$WORK/gatekeeper.txt" || fail "Gatekeeper does not accept the app"
+  spctl --assess --type execute --verbose=2 "$APP" > "$WORK/gatekeeper.txt" 2>&1 ||
+    fail "Gatekeeper refuses the app: $(cat "$WORK/gatekeeper.txt")"
+  grep -Fq "source=Notarized Developer ID" "$WORK/gatekeeper.txt" ||
+    fail "Gatekeeper does not see a notarized app: $(cat "$WORK/gatekeeper.txt")"
 fi
 ditto -c -k --keepParent "$APP" "$ARCHIVE"
 
@@ -167,22 +198,23 @@ set -- --embed-release-notes --maximum-versions 0 --download-url-prefix "${APPCA
 [ -z "$KEY_FILE" ] || set -- "$@" --ed-key-file "$KEY_FILE"
 "$SPARKLE/generate_appcast" "$@" "$UPDATES"
 
-# generate_appcast only warns about a key that does not match the app's, and lists an older build without a word.
+# generate_appcast only warns about a private key that does not match the app's public one.
 python3 -I - "$UPDATES/appcast.xml" "$BUILD_NUMBER" <<'EOF' || fail "the appcast is not fit to publish"
 import sys
 import xml.etree.ElementTree as ElementTree
 sparkle = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
-path, build = sys.argv[1], int(sys.argv[2])
-items = {}
-for item in ElementTree.parse(path).iter("item"):
-    items[int(item.findtext(sparkle + "version"))] = item.find("enclosure")
-if build not in items:
+path, build = sys.argv[1], sys.argv[2]
+signed = [
+    item.find("enclosure").get(sparkle + "edSignature")
+    for item in ElementTree.parse(path).iter("item")
+    if item.findtext(sparkle + "version") == build
+]
+if not signed:
     sys.exit(f"build {build} is missing from the appcast")
-if not items[build].get(sparkle + "edSignature"):
+if not all(signed):
     sys.exit("the archive has no EdDSA signature: the private key does not match DAYHAND_SPARKLE_PUBLIC_KEY")
-if max(items) != build:
-    sys.exit(f"build {max(items)} is already published and newer than this build {build}")
 EOF
 
+mkdir -p "$ROOT/dist"
 mv "$UPDATES" "$OUT"
 echo "Ready in $OUT ($VERSION, build $BUILD_NUMBER, $([ "$REHEARSAL" = 1 ] && echo rehearsal || echo "signed and notarized"))"

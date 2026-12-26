@@ -5,6 +5,7 @@
 #
 #   scripts/build-app.sh            # release build into dist/Dayhand.app
 #   DAYHAND_CONFIGURATION=debug scripts/build-app.sh
+#   DAYHAND_APP_OUT=<path>.app scripts/build-app.sh     # somewhere else; an app already there is replaced
 #   DAYHAND_ARCHS="arm64 x86_64" scripts/build-app.sh   # for Apple silicon and Intel (default: this Mac's)
 #
 # Updates (docs/macos.md#updates): the app checks DAYHAND_APPCAST_URL (by default the appcast of the project's
@@ -21,7 +22,14 @@ BUILD_NUMBER=${DAYHAND_BUILD:-$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null
 LOCK=${DAYHAND_BUILD_LOCK:-/private/tmp/mussh-ios-build.lock}
 APPCAST_URL=${DAYHAND_APPCAST_URL:-https://github.com/maiarowsky/dayhand/releases/download/dayhand-macos-appcast/appcast.xml}
 SPARKLE_PUBLIC_KEY=${DAYHAND_SPARKLE_PUBLIC_KEY:-}
-APP="$ROOT/dist/Dayhand.app"
+APP=${DAYHAND_APP_OUT:-$ROOT/dist/Dayhand.app}
+case "$APP" in
+  /*.app) ;;
+  *)
+    echo "DAYHAND_APP_OUT must be the full path of an .app." >&2
+    exit 1
+    ;;
+esac
 
 if [ -n "$SPARKLE_PUBLIC_KEY" ] && [ "$(printf '%s' "$SPARKLE_PUBLIC_KEY" | base64 -D 2>/dev/null | wc -c | tr -d ' ')" != 32 ]; then
   echo "DAYHAND_SPARKLE_PUBLIC_KEY is not a public EdDSA key (32 bytes in base64, as generate_keys prints it)." >&2
