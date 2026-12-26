@@ -372,9 +372,8 @@ checksum is verified.
 Dayhand was called Helm until backend 0.9.0 and CLI 0.10.0; the old `hlm` command and `HELM_*`
 names still work with a warning ([docs/rename.md](docs/rename.md)). An unrelated to-do app called
 DayHand exists for iPhone, iPad and Mac ([amouraux/DayHand](https://github.com/amouraux/DayHand),
-in public TestFlight beta in October 2026). If it reaches the App Store first, this project's
-Apple apps would be listed as "Dayhand Planner"; the CLI, npm, Homebrew and Android are not
-affected.
+in public TestFlight beta in October 2026). To keep the two apart, macOS shows this project's Mac app
+as "Dayhand Planner"; the CLI, npm, Homebrew and Android are not affected.
 
 ## Development
 

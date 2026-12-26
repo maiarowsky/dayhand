@@ -122,7 +122,7 @@ This version is the basic one (MVP):
 - **Updates** with Sparkle: a round blue button at the bottom left of the window when a newer version is out, a
   small window with its notes and **Update and Relaunch**, the download's progress, and Settings → Updates (check
   automatically, preview versions). Only builds made with the release key update; any other build says
-  "Updates aren't available in this build" and never checks. Releasing an update: [docs/macos.md](../docs/macos.md#updates).
+  "Updates aren't available in this build" and never checks. Releasing an update: [docs/macos.md](../docs/macos.md#releasing).
 - **Eight languages**: English, Polish, German, Spanish, French, Brazilian Portuguese, Japanese and Simplified
   Chinese, with plural forms per language and days and times in the style of the Mac's region (14:00 or 2:00 PM).
   Dayhand follows the Mac's languages; Settings → General → **Language** picks one of the eight and the windows
@@ -309,17 +309,16 @@ open dist/Dayhand.app
 
 `scripts/build-app.sh` builds under `nice` and the machine's shared build lock
 (`/private/tmp/mussh-ios-build.lock`, change with `DAYHAND_BUILD_LOCK`), writes `Info.plist` from `Bundle/`
-(version from `DAYHAND_VERSION`, build number from the commit count) and copies the packages' resource bundles,
-the texts in eight languages among them.
+(version from `DAYHAND_VERSION`, build number from the commit count; the name macOS shows is Dayhand Planner) and
+copies the packages' resource bundles, the texts in eight languages among them.
 
 **Texts.** They live in `Sources/DayhandLocalization/Localizable.xcstrings` (edit it in Xcode or as JSON; English
 is the source and the keys, each with a comment for translators). SwiftPM copies a string catalog into the bundle
 without compiling it, so after a change run `scripts/compile-strings.sh`, which compiles it with `xcstringstool`
 into the `.lproj` folders the package ships, and commit both; `swift test` fails while they differ. Code takes a
 text with `tr("Every \(n) days")`; the key is the English text with `%lld` for a whole number and `%@` for text.
-The app is not signed with a Developer ID, not notarized and not in a DMG: see
-[docs/macos.md](../docs/macos.md#distribution) for what that still needs. A locally built app runs on the Mac that
-built it; after each rebuild macOS may ask once whether Dayhand may use its Keychain item.
+A locally built app is for the Mac that built it; `scripts/release-app.sh` makes one that other Macs accept
+([docs/macos.md](../docs/macos.md#releasing)). After each rebuild macOS may ask once whether Dayhand may use its Keychain item.
 
 `swift run Dayhand` starts the app without a bundle, which is enough for the screens and sync but not for
 notifications or the `dayhand://` link (both need the bundle id).

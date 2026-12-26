@@ -1,11 +1,11 @@
 #!/bin/sh
 # Builds Dayhand.app into macos/dist/ from the Swift package: a release build of the Dayhand product, the
-# Info.plist from Bundle/, Sparkle.framework, and the resource bundles SwiftPM made. Local use only: the app is not
-# signed with a Developer ID, not notarized and not packed into a DMG (see docs/macos.md for what distribution
-# still needs).
+# Info.plist from Bundle/, Sparkle.framework, and the resource bundles SwiftPM made. The app is for the Mac that built
+# it; scripts/release-app.sh turns it into one that other Macs accept (Developer ID, notarization, appcast).
 #
 #   scripts/build-app.sh            # release build into dist/Dayhand.app
 #   DAYHAND_CONFIGURATION=debug scripts/build-app.sh
+#   DAYHAND_ARCHS="arm64 x86_64" scripts/build-app.sh   # for Apple silicon and Intel (default: this Mac's)
 #
 # Updates (docs/macos.md#updates): the app checks DAYHAND_APPCAST_URL (by default the appcast of the project's
 # GitHub Releases) only when DAYHAND_SPARKLE_PUBLIC_KEY holds the public EdDSA key of the release key pair. Without
@@ -19,7 +19,7 @@ CONFIGURATION=${DAYHAND_CONFIGURATION:-release}
 VERSION=${DAYHAND_VERSION:-0.4.0}
 BUILD_NUMBER=${DAYHAND_BUILD:-$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)}
 LOCK=${DAYHAND_BUILD_LOCK:-/private/tmp/mussh-ios-build.lock}
-APPCAST_URL=${DAYHAND_APPCAST_URL:-https://github.com/maiarowsky/helm/releases/download/dayhand-macos-appcast/appcast.xml}
+APPCAST_URL=${DAYHAND_APPCAST_URL:-https://github.com/maiarowsky/dayhand/releases/download/dayhand-macos-appcast/appcast.xml}
 SPARKLE_PUBLIC_KEY=${DAYHAND_SPARKLE_PUBLIC_KEY:-}
 APP="$ROOT/dist/Dayhand.app"
 
@@ -28,9 +28,12 @@ if [ -n "$SPARKLE_PUBLIC_KEY" ] && [ "$(printf '%s' "$SPARKLE_PUBLIC_KEY" | base
   exit 1
 fi
 
+set -- -c "$CONFIGURATION"
+for arch in ${DAYHAND_ARCHS:-}; do set -- "$@" --arch "$arch"; done
+
 cd "$ROOT"
-nice -n 15 lockf "$LOCK" swift build -c "$CONFIGURATION" --product Dayhand
-BIN_DIR=$(swift build -c "$CONFIGURATION" --show-bin-path)
+nice -n 15 lockf "$LOCK" swift build "$@" --product Dayhand
+BIN_DIR=$(swift build "$@" --show-bin-path)
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
@@ -47,11 +50,16 @@ else
 fi
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-# SwiftPM's generated accessor looks for a package's resources next to the app (Bundle.main.bundleURL), so the
-# bundles go there. A signed build needs them in Contents/Resources instead, which is part of the signing work.
+# Where a package looks for its resources depends on the build system that generated its accessor: Swift Build (the
+# default in Xcode 27, products in .build/out) looks in Contents/Resources, which a signature can seal; the older
+# native one looks only next to Contents, which codesign refuses, so such a build runs here but cannot be released.
+case "$BIN_DIR" in
+  */out/Products/*) RESOURCES="$APP/Contents/Resources" ;;
+  *) RESOURCES="$APP" ;;
+esac
 for bundle in "$BIN_DIR"/*.bundle; do
   [ -e "$bundle" ] || continue
-  cp -R "$bundle" "$APP/"
+  cp -R "$bundle" "$RESOURCES/"
 done
 
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
