@@ -99,7 +99,7 @@ windows change at once; the menus that come with macOS follow after **Restart Da
 ## Updates
 
 The app has an updater (Sparkle) with its own window and **Settings → Updates**. It works only in a
-build signed with the project's release key, and none is published yet: a build you made yourself says
+build made with the project's release key, and none is published yet: a build you made yourself says
 "Updates aren't available in this build" and never checks. Update it by pulling the repository and
 building again.
 

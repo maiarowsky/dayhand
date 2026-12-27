@@ -100,7 +100,7 @@ struct UpdateConfigurationTests {
     private func info(_ change: (inout [String: Any]) -> Void = { _ in }) -> [String: Any] {
         var info: [String: Any] = [
             "CFBundleVersion": "412", "CFBundleShortVersionString": "0.2.0",
-            "SUFeedURL": "https://github.com/maiarowsky/helm/releases/download/dayhand-macos-appcast/appcast.xml",
+            "SUFeedURL": "https://github.com/maiarowsky/dayhand/releases/download/dayhand-macos-appcast/appcast.xml",
             "SUPublicEDKey": key,
         ]
         change(&info)

@@ -30,5 +30,6 @@ addresses, including `git clone` and existing checkouts.
 
 There is an unrelated to-do app called DayHand for iPhone, iPad and
 Mac ([amouraux/DayHand](https://github.com/amouraux/DayHand), in public TestFlight beta in
-October 2026). App Store names are unique, so if it gets there first, this project's Apple apps
-would be listed as "Dayhand Planner". The CLI, npm, Homebrew and Android are not affected.
+October 2026). App Store names are unique, and two Mac apps with the same file name cannot share a folder, so
+this project's Apple apps are called "Dayhand Planner": macOS shows the Mac app under that name, and its
+windows still say Dayhand. The CLI, npm, Homebrew and Android are not affected.
