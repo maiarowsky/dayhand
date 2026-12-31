@@ -8,7 +8,7 @@
 #   DAYHAND_APP=<path>/Dayhand.app DAYHAND_CHECK_SECONDS=1250 scripts/check-sync-loop.sh
 #
 # The app's window opens while it runs. Your app and data stay untouched: a temporary copy uses a separate bundle id
-# for notifications and preferences, whose defaults domain is deleted on cleanup. The database is a temporary folder,
+# for notifications and preferences, whose settings file is deleted on cleanup. The database is a temporary folder,
 # and a small library loaded only into this process answers the Keychain for Dayhand's own item with a made-up sign-in
 # to a local port that accepts and closes every connection (other Keychain items go to the Keychain as usual; nothing is saved).
 set -eu
@@ -33,7 +33,9 @@ cleanup() {
     wait "$APP_PID" 2>/dev/null || true
   fi
   [ -z "$SERVER_PID" ] || kill "$SERVER_PID" 2>/dev/null || true
+  # `defaults delete` empties the domain but leaves its file.
   defaults delete "$CHECK_BUNDLE_ID" >/dev/null 2>&1 || true
+  rm -f "$HOME/Library/Preferences/$CHECK_BUNDLE_ID.plist"
   rm -rf "$WORK"
 }
 trap cleanup EXIT INT TERM

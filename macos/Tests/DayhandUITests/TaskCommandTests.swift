@@ -10,7 +10,7 @@ import Testing
 @MainActor
 struct TaskCommandTests {
     private func makeModel() throws -> AppModel {
-        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let defaults = MemoryDefaults()
         defaults.register(defaults: [AppModel.Keys.useOffline: true, AppModel.Keys.language: "en"])
         return AppModel(AppEnvironment(
             database: try AppDatabase.inMemory(), credentials: MemoryCredentialStore(), notifications: false, defaults: defaults

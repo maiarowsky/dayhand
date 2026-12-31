@@ -343,7 +343,7 @@ scripts/check-sync-loop.sh        # the release app with its sync loop turning, 
 `scripts/check-sync-loop.sh` forces a release build of `dist/Dayhand.app`, even when `DAYHAND_CONFIGURATION` is set
 to debug. To use an existing release bundle instead, set `DAYHAND_APP=<path>/Dayhand.app`; `DAYHAND_CHECK_SECONDS`
 changes the default 950-second run (long enough for background polling). The script opens a temporary copy under
-a separate bundle id for notifications and preferences, then deletes that preferences domain on cleanup. It uses a temporary database and a process-local
+a separate bundle id for notifications and preferences, then deletes that preferences file on cleanup. It uses a temporary database and a process-local
 Keychain stand-in for Dayhand's sign-in, pointed at a local server that accepts and closes each connection without
 replying. It fails if the app exits early or makes too few server connections. This exercises the release-app crash
 at the end of the sync loop's wait, which unit tests and debug builds did not reproduce.
@@ -415,8 +415,8 @@ at the end of the sync loop's wait, which unit tests and debug builds did not re
   numbers, an item for a newer macOS is skipped, previews only when asked for, up to date, an unreadable appcast
   and a server that is down give plain errors, a download that breaks halfway shows its progress and then an error,
   and a build without the key sends no request. Also the state machine, the `Info.plist` rules, the notes, the
-  error texts and the install note. The tests keep Sparkle's settings under one test bundle id and remove them
-  afterwards (macOS may leave an empty `io.github.maiarowsky.dayhand.updatetests.plist` behind).
+  error texts and the install note. Sparkle keeps its settings in the stand-in app's temporary folder
+  (`SUDefaultsDomain`), which goes with the test.
 - **Screens**: `swift run DayhandSnapshots <folder>` draws the main window with Today, a project and All Tasks
   (a task's panel open) at 1100 and 820 points wide in both appearances, Today and a project as a board, the week's
   plan of Today, a project and All Tasks with its drawer, a block's popover, Done and
@@ -464,6 +464,10 @@ at the end of the sync loop's wait, which unit tests and debug builds did not re
 
 The Keychain store (`KeychainCredentialStore`) is not exercised by the tests, so they never write to your login
 Keychain.
+
+The tests leave no files in `~/Library/Preferences`: the app's model gets its settings from `MemoryDefaults`, which
+keeps them in memory. Use it in new tests too. A suite made with `UserDefaults(suiteName:)` leaves its file behind even
+after `removePersistentDomain`, and tens of thousands of such files can stop macOS from reading any program's settings.
 
 ## Dependencies
 

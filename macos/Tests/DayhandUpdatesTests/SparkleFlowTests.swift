@@ -158,6 +158,18 @@ struct SparkleFlowTests {
         #expect(server.requested.contains("/Dayhand-0.2.0.zip"))
     }
 
+    /// Under the bundle id they would stay in ~/Library/Preferences after the tests.
+    @Test func sparklesSettingsStayInTheStandInsFolder() async throws {
+        let app = try TestApp(feed: server.url("/appcast.xml"))
+        defer { app.remove() }
+        server.set("/appcast.xml", .init(body: appcast([try item("100", "0.1.0", app)])))
+        let updater = Updater(bundle: app.bundle, defaults: app.defaults)
+
+        #expect(await check(updater))
+        let file = app.folder.appendingPathComponent("Settings.plist")
+        #expect(await waitUntil { NSDictionary(contentsOf: file)?["SULastCheckTime"] != nil })
+    }
+
     @Test func withoutAKeyNothingIsFetched() async throws {
         let app = try TestApp(feed: server.url("/appcast.xml"), withKey: false)
         defer { app.remove() }

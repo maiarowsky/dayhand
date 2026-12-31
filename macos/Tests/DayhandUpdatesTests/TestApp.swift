@@ -5,8 +5,9 @@ import Foundation
 /**
  * A stand-in for Dayhand.app in a temporary folder: just `Contents/Info.plist` with a version, the feed and a
  * throwaway EdDSA public key made for this test (the private half signs the test archive and is never written down).
- * Sparkle keeps its settings for the stand-in under the stand-in's bundle id, one id for every test (they run one at a
- * time), cleared before and after each, so the preferences folder gets at most one file and only while tests run.
+ * Sparkle keeps its settings for the stand-in in that folder too, so they go with it; under the bundle id they would
+ * leave a file in ~/Library/Preferences. Its cache folder is named after the bundle id, one id for every test (they run
+ * one at a time), and is cleared before and after each.
  */
 struct TestApp {
     let bundle: Bundle
@@ -16,7 +17,7 @@ struct TestApp {
 
     init(build: String = "100", version: String = "0.1.0", feed: URL?, withKey: Bool = true) throws {
         identifier = Self.identifier
-        Self.clearSettings()
+        Self.clearCache()
         signingKey = Curve25519.Signing.PrivateKey()
         // A new folder each time: `Bundle` keeps the first bundle it opened at a path, Info.plist and all.
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("Dayhand-\(UUID().uuidString).app", isDirectory: true)
@@ -28,6 +29,7 @@ struct TestApp {
             "CFBundlePackageType": "APPL",
             "CFBundleShortVersionString": version,
             "CFBundleVersion": build,
+            "SUDefaultsDomain": Self.settingsDomain(in: folder),
             // Checks only when a test asks, never on a schedule.
             "SUEnableAutomaticChecks": false,
         ]
@@ -42,7 +44,12 @@ struct TestApp {
     static let identifier = "io.github.maiarowsky.dayhand.updatetests"
 
     /// The updater's own settings (preview channel, install record), in the same domain as Sparkle's.
-    var defaults: UserDefaults { UserDefaults(suiteName: identifier)! }
+    var defaults: UserDefaults { UserDefaults(suiteName: Self.settingsDomain(in: folder))! }
+
+    /// An absolute path as the domain makes macOS keep the settings in `<path>.plist` instead of the preferences folder.
+    private static func settingsDomain(in folder: URL) -> String {
+        folder.appendingPathComponent("Settings").path
+    }
 
     func signature(_ data: Data) throws -> String {
         try signingKey.signature(for: data).base64EncodedString()
@@ -50,17 +57,12 @@ struct TestApp {
 
     func remove() {
         try? FileManager.default.removeItem(at: folder)
-        Self.clearSettings()
+        Self.clearCache()
     }
 
-    static func clearSettings() {
-        UserDefaults.standard.removePersistentDomain(forName: identifier)
-        CFPreferencesAppSynchronize(identifier as CFString)
-        let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first
-        if let library {
-            try? FileManager.default.removeItem(at: library.appendingPathComponent("Preferences/\(identifier).plist"))
-            try? FileManager.default.removeItem(at: library.appendingPathComponent("Caches/\(identifier)"))
-        }
+    private static func clearCache() {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        if let caches { try? FileManager.default.removeItem(at: caches.appendingPathComponent(identifier)) }
     }
 }
 
