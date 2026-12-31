@@ -465,7 +465,7 @@ at the end of the sync loop's wait, which unit tests and debug builds did not re
 The Keychain store (`KeychainCredentialStore`) is not exercised by the tests, so they never write to your login
 Keychain.
 
-The tests leave no files in `~/Library/Preferences`: the app's model gets its settings from `MemoryDefaults`, which
+`swift test` leaves no files in `~/Library/Preferences`: the app's model gets its settings from `MemoryDefaults`, which
 keeps them in memory. Use it in new tests too. A suite made with `UserDefaults(suiteName:)` leaves its file behind even
 after `removePersistentDomain`, and tens of thousands of such files can stop macOS from reading any program's settings.
 

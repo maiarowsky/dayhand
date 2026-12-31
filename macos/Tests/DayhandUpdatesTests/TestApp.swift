@@ -12,11 +12,9 @@ import Foundation
 struct TestApp {
     let bundle: Bundle
     let folder: URL
-    let identifier: String
     let signingKey: Curve25519.Signing.PrivateKey
 
     init(build: String = "100", version: String = "0.1.0", feed: URL?, withKey: Bool = true) throws {
-        identifier = Self.identifier
         Self.clearCache()
         signingKey = Curve25519.Signing.PrivateKey()
         // A new folder each time: `Bundle` keeps the first bundle it opened at a path, Info.plist and all.
@@ -24,7 +22,7 @@ struct TestApp {
         let contents = folder.appendingPathComponent("Contents", isDirectory: true)
         try FileManager.default.createDirectory(at: contents.appendingPathComponent("MacOS"), withIntermediateDirectories: true)
         var info: [String: Any] = [
-            "CFBundleIdentifier": identifier,
+            "CFBundleIdentifier": Self.identifier,
             "CFBundleName": "Dayhand",
             "CFBundlePackageType": "APPL",
             "CFBundleShortVersionString": version,
@@ -41,7 +39,7 @@ struct TestApp {
         self.bundle = bundle
     }
 
-    static let identifier = "io.github.maiarowsky.dayhand.updatetests"
+    private static let identifier = "io.github.maiarowsky.dayhand.updatetests"
 
     /// The updater's own settings (preview channel, install record), in the same domain as Sparkle's.
     var defaults: UserDefaults { UserDefaults(suiteName: Self.settingsDomain(in: folder))! }
