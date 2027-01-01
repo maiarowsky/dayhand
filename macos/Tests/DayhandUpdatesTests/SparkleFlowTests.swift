@@ -27,14 +27,33 @@ struct SparkleFlowTests {
         return item
     }
 
+    /// Asks for updates and waits for the answer and, unless it is an offer, for the end of the check.
+    /// Sparkle saves the time of a check when it starts and again when it ends, a moment after the answer; a stand-in
+    /// removed in between gets its folder back, with that time in it.
     private func check(_ updater: Updater) async -> Bool {
+        var started: Date?
+        let watch = updater.$state.sink { state in
+            switch state.activity {
+            case .upToDate, .failed: started = started ?? updater.lastCheck
+            default: break
+            }
+        }
+        defer { watch.cancel() }
         updater.checkForUpdates()
         return await waitUntil {
             switch updater.state.activity {
-            case .available, .upToDate, .failed: return true
+            case .available: return true
+            case .upToDate, .failed: return updater.lastCheck != started
             default: return false
             }
         }
+    }
+
+    /// Answers an offer with Later and waits for the end of the check (see `check`).
+    private func later(_ updater: Updater) async -> Bool {
+        let started = updater.lastCheck
+        updater.dismiss()
+        return await waitUntil { updater.lastCheck != started }
     }
 
     @Test func theNewestNewerBuildIsOfferedWithItsNotes() async throws {
@@ -57,8 +76,7 @@ struct SparkleFlowTests {
         #expect(updater.isPresented)
 
         // Later: the window closes, the button stays.
-        updater.dismiss()
-        _ = await waitUntil(1) { false }
+        #expect(await later(updater))
         #expect(!updater.isPresented)
         #expect(updater.state.activity == .available)
         #expect(updater.state.hasUpdate)
@@ -92,15 +110,14 @@ struct SparkleFlowTests {
         #expect(await check(stable))
         #expect(stable.state.offer?.version == "0.2.0")
         #expect(stable.state.offer?.isPreview == false)
-        stable.dismiss()
-        _ = await waitUntil(1) { false }
+        #expect(await later(stable))
 
         app.defaults.set(true, forKey: Updater.Keys.includesPreviews)
         let previews = Updater(bundle: app.bundle, defaults: app.defaults)
         #expect(await check(previews))
         #expect(previews.state.offer?.version == "0.3.0-preview.1")
         #expect(previews.state.offer?.isPreview == true)
-        previews.dismiss()
+        #expect(await later(previews))
     }
 
     @Test func anUnreadableAppcastIsAPlainError() async throws {
@@ -140,9 +157,10 @@ struct SparkleFlowTests {
         defer { watch.cancel() }
 
         #expect(await check(updater))
+        let started = updater.lastCheck
         updater.install()
         #expect(await waitUntil {
-            if case .failed = updater.state.activity { return true }
+            if case .failed = updater.state.activity { return updater.lastCheck != started }
             return false
         })
         let downloads = seen.compactMap { activity -> (UInt64, UInt64?)? in
