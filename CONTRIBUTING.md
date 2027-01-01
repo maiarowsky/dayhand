@@ -130,8 +130,9 @@ in ten minutes (counted in `waitlist_rate` under a SHA-256 hash of the address).
 
 Before the first deploy with the waitlist, set up mail for `hello@dayhand.dev`, the address the form gives
 for removal: in the Cloudflare dashboard, Email Routing for dayhand.dev, add a custom address
-`hello@dayhand.dev` that forwards to the owner's mailbox. Cloudflare sends a confirmation email to that
-mailbox, and the owner must confirm it before anything is forwarded.
+`hello@dayhand.dev` that forwards to the company mailbox, which Google hosts. Cloudflare sends a confirmation
+email to that mailbox, and the owner must confirm it before anything is forwarded. The privacy line under the
+form says this, so a different destination means changing that line too.
 
 The database `dayhand-waitlist` already exists; its `database_id` is under `[[d1_databases]]` in
 `site/wrangler.toml` (an id, not a secret). Apply any new migration in `site/migrations/` before deploying:
