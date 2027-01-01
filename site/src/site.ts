@@ -6,7 +6,7 @@ export const REPO_URL = "https://github.com/maiarowsky/dayhand";
 
 /**
  * Where people ask for their waitlist address to be removed, shown under the Dayhand Cloud waitlist form. Cloudflare
- * Email Routing forwards it to the owner (CONTRIBUTING.md).
+ * Email Routing forwards it to the company mailbox, which Google hosts (CONTRIBUTING.md).
  */
 export const CONTACT_EMAIL = "hello@dayhand.dev";
 
