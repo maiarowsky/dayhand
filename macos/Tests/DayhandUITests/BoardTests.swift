@@ -9,7 +9,7 @@ import Testing
 @MainActor
 struct BoardTests {
     private func makeModel(_ defaults: UserDefaults? = nil) throws -> AppModel {
-        let defaults = try defaults ?? #require(UserDefaults(suiteName: UUID().uuidString))
+        let defaults = defaults ?? MemoryDefaults()
         defaults.register(defaults: [AppModel.Keys.useOffline: true, AppModel.Keys.language: "en"])
         return AppModel(AppEnvironment(
             database: try AppDatabase.inMemory(), credentials: MemoryCredentialStore(), notifications: false, defaults: defaults
@@ -103,7 +103,7 @@ struct BoardTests {
     }
 
     @Test func theViewSwitcherOffersBoardPlanAndListAndRemembersTheChoice() async throws {
-        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let defaults = MemoryDefaults()
         let model = try makeModel(defaults)
         #expect(model.viewMode == .list)
         model.viewMode = .plan

@@ -10,7 +10,7 @@ struct ConnectTests {
     private let servers = TwoServers()
 
     private func makeModel(_ credentials: CredentialStore = MemoryCredentialStore()) throws -> AppModel {
-        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let defaults = MemoryDefaults()
         defaults.register(defaults: [AppModel.Keys.useOffline: true, AppModel.Keys.language: "en"])
         return AppModel(AppEnvironment(
             database: try AppDatabase.inMemory(), credentials: credentials, notifications: false,

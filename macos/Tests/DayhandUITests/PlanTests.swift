@@ -69,7 +69,7 @@ struct PlanTests {
     }
 
     @Test func aDaysTitleWithAllItsUntimedTasksFitsTheHeader() throws {
-        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let defaults = MemoryDefaults()
         defaults.register(defaults: [AppModel.Keys.useOffline: true, AppModel.Keys.language: "en"])
         let model = AppModel(AppEnvironment(
             database: try AppDatabase.inMemory(), credentials: MemoryCredentialStore(), notifications: false, defaults: defaults
@@ -91,7 +91,7 @@ struct PlanTests {
     }
 
     @Test func aPlacePlansItsActiveTasksDueInTheWeek() async throws {
-        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let defaults = MemoryDefaults()
         defaults.register(defaults: [AppModel.Keys.useOffline: true, AppModel.Keys.language: "en"])
         let model = AppModel(AppEnvironment(
             database: try AppDatabase.inMemory(), credentials: MemoryCredentialStore(), notifications: false, defaults: defaults

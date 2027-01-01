@@ -44,7 +44,7 @@ struct AgentTextTests {
     }
 
     @Test func aClockRecomputePublishesEvenWhenTheOfflinePlanIsUnchanged() throws {
-        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let defaults = MemoryDefaults()
         defaults.register(defaults: [AppModel.Keys.useOffline: true, AppModel.Keys.language: "en"])
         let model = AppModel(AppEnvironment(
             database: try AppDatabase.inMemory(), credentials: MemoryCredentialStore(),
